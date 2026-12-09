@@ -1,171 +1,185 @@
-# ⏱️ ChronoNav — Timeline for Gemini
+<div align="center">
+  <img src="./docs/assets/logo-rounded.png" alt="ChronoNav" width="76" height="76" />
 
-[English](./README.md) · **简体中文**
+  <h1>ChronoNav</h1>
+  <p><strong>为 Gemini 长对话提供即时时间线导航，并支持按需补充本地时间上下文。</strong></p>
 
-> 为 Gemini 补全真实的时间上下文，并把冗长对话梳理成可一键跳转的时间线。
+  <div>
+    <img src="https://img.shields.io/chrome-web-store/v/phcknoabakcbekcpfghehngmpgaodabd?style=flat-square&logo=googlechrome&logoColor=white&label=Chrome%20Web%20Store&color=4285F4" alt="Chrome Web Store" width="166" height="20" />
+    <img src="https://img.shields.io/badge/Users-1%2C000%2B-34A853?style=flat-square" alt="1,000+ Users" width="90" height="20" />
+    <img src="https://img.shields.io/badge/Manifest-V3-0F9D58?style=flat-square" alt="Manifest V3" width="78" height="20" />
+    <img src="https://img.shields.io/badge/Privacy-Zero%20Tracking-5F6368?style=flat-square" alt="Zero Tracking" width="134" height="20" />
+    <img src="https://img.shields.io/badge/License-MIT-F4B400?style=flat-square" alt="MIT License" width="78" height="20" />
+  </div>
 
-ChronoNav 是一款专为 [Gemini 网页版](https://gemini.google.com/) 设计的轻量级 Chrome 扩展。
+  <br />
 
-它解决两个很具体的问题：
+  <div>
+    <a href="./README.md">English</a> · <strong>简体中文</strong>
+    &nbsp;|&nbsp;
+    <a href="https://chromewebstore.google.com/detail/phcknoabakcbekcpfghehngmpgaodabd?hl=zh-CN"><strong>前往 Chrome 应用商店安装</strong></a> ·
+    <a href="./PRIVACY.md">隐私政策</a> ·
+    <a href="./CHANGELOG.md">更新日志</a>
+  </div>
 
-1. **时间上下文（可选，默认关闭）** —— 开启后，在你发往 Gemini 的请求中、于提示词前插入本地时间与 UTC 偏移量，让模型更准确地理解“多久之前”“现在几点”“昨天”等时序信息。
-2. **对话时间线（Timeline TOC）** —— 在页面右侧生成一条彩色节点时间线，点击即可快速跳转到任意一条历史消息。
+  <br />
 
-> 🐌 ChronoNav 已突破 **100+ installs**，并持续通过自然流量获得新用户。
-
-ChronoNav 是独立开发的浏览器扩展，与 Google 或 Gemini 无关联，也未获得其认可、背书或赞助。
-
----
-
-## v1.0.1 更新内容
-
-v1.0.1 已于 2026 年 10 月 29 日提交 Chrome Web Store 审核。审核通过前，商店可能仍提供 v1.0.0。
-
-- 修复刷新后时间线时间消失的问题，包括新对话首条消息及使用 Enter 发送的消息。
-- 改进时间线标签，避免重复显示 Gemini 的屏幕阅读器标题。
-- 时间上下文仍需主动开启、默认关闭；没有新增权限。
-
-详细修复记录见 [CHANGELOG.md](./CHANGELOG.md)。
-
----
-
-## 💡 为什么做它
-
-大模型很聪明，但通常缺少可靠的真实时间上下文。
-
-在长线任务里，这会造成一些微妙但真实的脱节：模型可能无法准确区分“半小时前的报错”“昨晚的计划”和“现在的状态”。与此同时，当一段对话累积到几十甚至上百轮后，单靠滚动页面寻找历史上下文也会变得非常低效。
-
-ChronoNav 从两个层面解决这些问题：
-
-**底层补全时间上下文，表层重塑长对话导航。**
+  <img src="./docs/assets/timeline-overview.png" alt="ChronoNav 在 Gemini 右侧生成可点击的对话时间线" width="92%" />
+</div>
 
 ---
 
-## ✨ 核心特性
+## 产品概览
 
-### ⏳ 时间上下文（Time Context）
+在 [Gemini 网页版](https://gemini.google.com/) 进行长线对话时，往往会遇到两个高频痛点：对话超过几十轮后，想找回先前的某条指令或报错只能反复滚屏；隔了几小时继续追问时，模型也缺乏真实的时钟参照，分不清“刚才”“半小时前”与“昨天”。
 
-- **默认关闭、需手动开启**：知情同意优先，不会在用户不知情的情况下修改 prompt。
-- **一处设置，两个入口**：可通过扩展弹窗，或右侧侧栏顶部的时钟图标控制（点亮 = 开启，灰色 = 关闭）。
-- **精度可选**：
-  - 分钟级（默认）：`[System Time: 2026-06-18 21:34 +08:00]`
-  - 秒级：`[System Time: 2026-06-18 21:34:12 +08:00]`
-- **信息最小化**：仅附加时间戳与数字 UTC 偏移量，**不包含 IANA 城市名、定位、账号或设备信息**。
-- **关闭即隐藏**：关闭后不再注入时间上下文，同时隐藏侧栏中的所有时间信息（包括已解析的历史时间），仅保留节点与文本；重新开启后立即恢复。
-- **透明可见**：UI 中隐藏时间前缀仅属于界面层处理。时间信息已经随请求发送至 Gemini，并可能由 Google 保存。首次启用时会明确提示这一点。
+**ChronoNav** 是一款采用本地优先架构的轻量级 Chrome 扩展，目前已在 Chrome Web Store 服务 **1,000+ 用户**，从交互层与上下文层同时解决这两个问题：
 
-### 🗺️ 动态全局大纲（Interactive Timeline TOC）
-
-- 在页面右侧自动生成带彩色节点的对话时间线。
-- 点击任意节点即可平滑滚动至对应消息。
-- 主页面滚动时，侧栏自动追踪当前视口中的消息，高亮并居中对应节点。
-
-### 🖱️ 单步极速导航
-
-- 侧栏上下两端提供极简导航箭头。
-- 可在相邻消息之间逐条跳转，减少长对话中的滚轮操作。
-
-### 🎨 克制且低干扰的 UI
-
-- 自动跟随 Gemini 的深色 / 浅色主题。
-- 鼠标离开后，侧栏收拢为最右侧的极简彩色点阵，尽量减少对正文区域的遮挡。
-- 悬停后自动展开完整时间线。
-
-### ⌨️ 无障碍语义
-
-- 侧栏使用导航地标语义（`role="navigation"`）。
-- 时间线条目与导航箭头均提供可读名称（`aria-label`）。
-- 支持键盘访问；焦点进入侧栏时会自动展开闲置态。
+| 核心模块 | 默认状态 | 功能说明 |
+| --- | --- | --- |
+| **交互式对话时间线** | 开箱即用 | 在页面右侧自动提取你的每一轮提问并生成彩色时间线，支持点击直达、视口滚动同步高亮与上下单步跳转。 |
+| **本地时间上下文** | **默认关闭**（按需开启） | 开启后，在发往 Gemini 的提示词前注入极简本地时间与数字 UTC 偏移量，帮助模型准确理解现实时间跨度。 |
 
 ---
 
-## 🛡️ 数据安全（Zero Tracking）
+## 核心特性
 
-ChronoNav 采用本地优先、最小权限设计。
+### 1. 对话时间线与视口同步（Timeline TOC）
 
-- **开发者不收集数据**：无分析、无追踪、无广告，不向开发者发送任何用户数据。
-- **默认关闭 + 透明可控**：时间上下文功能默认关闭，需要用户主动开启。
-- **请求信息最小化**：开启后，仅时间戳与数字 UTC 偏移量会在本地加入即将发送至 Google 的 Gemini 服务的请求中。除 Gemini 本身外，不向任何第三方服务器发送这些信息。
-- **明确的数据边界**：时间信息会随请求发送给 Google，并可能按照 Gemini / Google 的数据处理规则被保存。
-- **权限克制**：仅在 `gemini.google.com` 注入内容脚本并读取页面 DOM；仅申请非敏感的 `storage` 权限保存本地设置（开关 / 精度）。不申请 `tabs`、`cookies` 或同步 `storage` 等额外权限。
+- **一键直达任意轮次** — 你的每条提问都会实时映射为右侧侧栏上的彩色节点，点击即可平滑滚动至对应位置。
+- **阅读位置实时追踪** — 滚动主聊天区时，侧栏会自动识别当前视口所在轮次，同步高亮并将节点保持在可视区内。
+- **单步快速切换** — 侧栏首尾配备极简的 **上一条 / 下一条** 按钮，方便在相邻几轮对话间快速比对，告别滚轮疲劳。
+- **低干扰毛玻璃交互** — 原生跟随 Gemini 深色 / 浅色主题；当鼠标移开或聚焦输入框打字时，自动收拢为右侧边缘的一列极简圆点，悬停或键盘聚焦时再平滑展开。
+- **完整无障碍支持** — 具备标准导航地标语义（`role="navigation"`）、完整可读的 `aria-label` 以及键盘焦点自动展开能力。
 
-完整说明见 [隐私政策](./PRIVACY.md)。
+### 2. 按需开启的时间上下文（Time Context）
+
+<table>
+  <thead>
+    <tr>
+      <th width="50%">Time Context：关闭（默认）</th>
+      <th width="50%">Time Context：开启（手动授权）</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><img src="./docs/assets/time-context-off.png" alt="关闭时间上下文时，Gemini 只能猜测当前时间" /></td>
+      <td><img src="./docs/assets/time-context-on.png" alt="开启时间上下文后，Gemini 基于真实本地时间准确推理" /></td>
+    </tr>
+    <tr>
+      <td>缺少时间锚点时，模型只能凭空猜测当前钟点与持续时长，容易给出脱离实际时序的建议。</td>
+      <td>开启时间上下文后，Gemini 可获知准确的本地时刻与时差，对工作时长、日程与先后顺序做出合理判断。</td>
+    </tr>
+  </tbody>
+</table>
+
+- **知情同意优先** — 默认严格关闭。除非你通过工具栏弹窗或侧栏顶部的时钟图标主动开启，扩展绝不会修改任何提示词。
+- **两档精度可选** — 支持 **分钟级**（默认：`[System Time: 2026-06-18 21:34 +08:00]`）与 **秒级**（`[System Time: 2026-06-18 21:34:12 +08:00]`，适合日志排查与精细调试）。
+- **数据最小化** — 仅包含日期、时刻与数字 UTC 偏移量，**绝不包含** IANA 城市名、地理位置、账号标识或设备指纹。
+- **清爽界面呈现** — 桌面网页气泡中会自动隐藏 `[System Time: ...]` 标记以保持阅读整洁，并在右侧时间线中展示精简时间标签；随时关闭开关即可立即停止注入并隐藏侧栏时间。
 
 ---
 
-## 🚀 安装与使用
+## 安装与使用
 
-### Chrome Web Store
+### Chrome 应用商店安装（推荐）
 
-ChronoNav 已发布至 [Chrome Web Store](https://chromewebstore.google.com/detail/chrononav-timeline-for-ge/phcknoabakcbekcpfghehngmpgaodabd)。
+1. 前往 Chrome Web Store 安装 **[ChronoNav — Timeline for Gemini](https://chromewebstore.google.com/detail/phcknoabakcbekcpfghehngmpgaodabd?hl=zh-CN)**。
+2. 打开或刷新 [gemini.google.com](https://gemini.google.com/)，右侧即会自动出现对话时间线。
+3. *（可选）* 需要让 Gemini 感知时间时，点击侧栏顶部的时钟图标或浏览器扩展图标开启 **时间上下文**。
 
-> 当前已有 **100+ installs** 🐌
+<details>
+<summary><strong>从源码加载（开发者模式）</strong></summary>
 
-如果你只是想使用 ChronoNav，推荐直接通过 Chrome Web Store 安装正式版本。
-
-### 开发者模式加载
-
-如果你希望从源码运行：
+<br />
 
 1. 克隆或下载本仓库源码。
-2. 在 Chrome 打开 `chrome://extensions/`。
-3. 开启右上角「开发者模式」。
-4. 点击「加载已解压的扩展程序」，选择包含 `manifest.json` 的项目根目录。
-5. 刷新 [Gemini 网页版](https://gemini.google.com/)，右侧即可看到 ChronoNav 时间线。
+2. 在 Chrome 地址栏打开 `chrome://extensions/`，开启右上角 **开发者模式**。
+3. 点击 **加载已解压的扩展程序**，选择包含 `manifest.json` 的仓库根目录。
+4. 刷新 `https://gemini.google.com/` 即可生效。
 
-> 时间上下文**默认关闭**。需要时，可通过扩展弹窗或侧栏顶部的时钟图标开启。
+</details>
 
-### 打包为商店 ZIP
+---
+
+## 隐私与权限边界
+
+ChronoNav 遵循严格的最小权限与零遥测原则：
+
+| 权限 / 维度 | 用途与安全边界 |
+| --- | --- |
+| `https://gemini.google.com/*` | 仅在 Gemini 网页版运行：在本地读取当前页面已加载的对话 DOM 生成时间线；并**仅在你开启时间上下文后**，向发往 Gemini 的请求注入本地时间戳。不在任何其他网站运行。 |
+| `storage` | 仅在设备本地保存功能偏好（开关状态、时间精度、侧栏折叠状态），不做跨端上传。 |
+| **零追踪、零外部服务** | 无分析统计、无追踪脚本、无广告、无远程代码加载，也不存在任何开发者自有服务器。 |
+| **数据流向透明披露** | ChronoNav 不会另行发起独立网络请求。开启时间上下文后，时间戳仅随你本人发起的正常提问请求发往 Google 的 Gemini 服务（可能经由 Google 运营的后端域名），并可能按 Google 的规则保存在你的对话历史中。 |
+
+本扩展**不申请** `tabs`、`cookies`、`history`、同步存储或全站访问权限。完整细则请参阅 [隐私政策（PRIVACY.md）](./PRIVACY.md)。
+
+---
+
+## 常见问题（FAQ）
+
+<details>
+<summary><strong>为什么有些对话有导航圆点，但没有显示具体时间点？</strong></summary>
+
+<br />
+
+Gemini 网页版 DOM 本身不提供历史消息的发送时间戳。ChronoNav 仅解析并展示开启“时间上下文”期间随消息写入的 `[System Time: ...]` 标记，**绝不为历史记录伪造时间**。因此，未开启开关时的历史对话、手机 App 发送的消息，或通过 Chrome 浏览器原生内置右键 *Ask Gemini* 侧边栏（浏览器特权隔离区不允许第三方扩展注入）发送的消息，回到网页版后仍可正常点击导航跳转，但不会显示时间标签。
+
+</details>
+
+<details>
+<summary><strong>隐藏在气泡外的时间标记，对 Google 或其他设备也是不可见的吗？</strong></summary>
+
+<br />
+
+不是。隐藏 `[System Time: ...]` 只是桌面端网页的本地界面排版优化。开启功能后，该时间标记属于发给 Gemini 的真实提示词上下文的一部分，可能会出现在自动生成的对话标题中，或在未安装本扩展的设备上显示。
+
+</details>
+
+<details>
+<summary><strong>ChronoNav 会扩大 Gemini 的上下文窗口上限吗？</strong></summary>
+
+<br />
+
+不会。ChronoNav 基于当前页面已渲染的消息为你提供快速视觉定位，并按需补充本地时钟参照；模型本身的上下文长度仍由 Gemini 决定。
+
+</details>
+
+---
+
+## 架构与本地开发
+
+ChronoNav 采用 **无构建依赖（Zero Build Step）** 的原生 Manifest V3 架构，无任何第三方运行时依赖：
+
+| 路径 | 职责说明 |
+| --- | --- |
+| `manifest.json` | MV3 扩展清单，严格限定 `gemini.google.com` 作用域与 `storage` 权限 |
+| `content.js` | 隔离世界脚本：DOM 变更监听、时间线渲染、视口滚动同步、深浅色检测与设置桥接 |
+| `inject.js` | 主世界请求拦截与时间锚点注入，默认 `fail-closed`（收到开启状态前绝不改写请求） |
+| `sidebar.css` | 深浅色自适应毛玻璃侧栏、闲置圆点态过渡动画与首次启用知情提示样式 |
+| `popup.html` / `popup.js` / `popup.css` | 工具栏设置弹窗（时间上下文总开关与分钟/秒精度切换） |
+| `_locales/` | 基于 `chrome.i18n` 的中英文界面与商店文案本地化（`en` / `zh_CN`） |
+| `scripts/` | Node 回归测试套件（`scripts/test-*.cjs`）与商店纯净打包脚本（`scripts/package.ps1`） |
+
+### 回归校验与打包
 
 ```powershell
+# 运行语法检查与自动化回归测试
+node --check content.js
+node --check inject.js
+node --test scripts/test-process-session.cjs scripts/test-p0-label.cjs
+
+# 生成仅含运行时文件的 Chrome Web Store 上传包（输出至 dist/）
 powershell -ExecutionPolicy Bypass -File .\scripts\package.ps1
 ```
 
-脚本只会打包运行时所需文件：
-
-`manifest.json`、`content.js`、`inject.js`、`sidebar.css`、`popup.*`、`icons/`、`_locales/`
-
-产物位于 `dist/`，且 `manifest.json` 位于 ZIP 根目录，符合 Chrome Web Store 打包要求。
+欢迎通过 [GitHub Issues](https://github.com/ThisIsSophieZ/ChronoNav/issues) 提交反馈或功能建议；提交代码前请先阅读 [CONTRIBUTING.md](./CONTRIBUTING.md)。如需私下报告安全或隐私问题，请发送邮件至 `hi@thebrownielab.com` 或参阅 [SECURITY.md](./SECURITY.md)。
 
 ---
 
-## 📁 架构与开发
+## 免责声明与开源许可
 
-ChronoNav 保持极简架构，**无构建依赖（Zero Build Step）**。
+ChronoNav 是由独立开发者构建的第三方浏览器扩展，与 Google 或 Gemini 无任何官方关联，亦未获得其背书或赞助。
 
-| 文件 | 职责 |
-| --- | --- |
-| `manifest.json` | MV3 基础配置，包括 `action` 弹窗与 `storage` 权限 |
-| `content.js` | DOM 解析、大纲生成、滚动监听、UI 状态机，以及设置桥接（`chrome.storage` ⇄ 主世界） |
-| `inject.js` | XHR / Fetch 拦截与时间上下文注入，受开关和精度设置控制，默认 fail-closed |
-| `popup.html` / `popup.js` / `popup.css` | 设置界面：时间上下文开关、精度与用途说明 |
-| `sidebar.css` | 毛玻璃效果、动画、闲置态布局、时钟状态控件与首次提示样式 |
-| `icons/` | 扩展图标（16 / 32 / 48 / 128） |
-| `_locales/` | UI 与商店文案国际化（`en` / `zh_CN`，基于 `chrome.i18n`） |
-
-修改源码后，在 Chrome 扩展管理页面点击「重新加载」，并刷新 Gemini 页面即可生效。
-
-欢迎提交 [Issue](https://github.com/ThisIsSophieZ/ChronoNav/issues) 或 Pull Request。
-
-贡献指南见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
-
-如需私下报告安全或隐私问题，请发送邮件至 `hi@thebrownielab.com`，或查看 [SECURITY.md](./SECURITY.md)。
-
----
-
-## 📈 Project Milestones
-
-* **2026-07** — ChronoNav v1.0 发布
-* **2026-09** — 突破 **100+ installs**
-* **2026-10** — 提交 v1.0.1 至 Chrome Web Store 审核
-* 在停止主动推广后仍持续获得自然安装 🐌
-
-ChronoNav 是一个小型、独立、持续维护的项目。
-
-如果它恰好解决了你的问题，欢迎留下反馈、提交 Issue，或给项目一个 ⭐。
-
----
-
-## 📄 许可
-
-[MIT](./LICENSE) © ThisIsSophieZ
+本项目基于 [MIT License](./LICENSE) 开源 © ThisIsSophieZ。

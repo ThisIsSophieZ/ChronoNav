@@ -1,171 +1,185 @@
-# ⏱️ ChronoNav — Timeline for Gemini
+<div align="center">
+  <img src="./docs/assets/logo-rounded.png" alt="ChronoNav" width="76" height="76" />
 
-[简体中文](./README.zh-CN.md) · **English**
+  <h1>ChronoNav</h1>
+  <p><strong>Instant timeline navigation and optional time context for Gemini.</strong></p>
 
-> Give Gemini real time awareness, and navigate long conversations through a one-click timeline.
+  <div>
+    <img src="https://img.shields.io/chrome-web-store/v/phcknoabakcbekcpfghehngmpgaodabd?style=flat-square&logo=googlechrome&logoColor=white&label=Chrome%20Web%20Store&color=4285F4" alt="Chrome Web Store" width="166" height="20" />
+    <img src="https://img.shields.io/badge/Users-1%2C000%2B-34A853?style=flat-square" alt="1,000+ Users" width="90" height="20" />
+    <img src="https://img.shields.io/badge/Manifest-V3-0F9D58?style=flat-square" alt="Manifest V3" width="78" height="20" />
+    <img src="https://img.shields.io/badge/Privacy-Zero%20Tracking-5F6368?style=flat-square" alt="Zero Tracking" width="134" height="20" />
+    <img src="https://img.shields.io/badge/License-MIT-F4B400?style=flat-square" alt="MIT License" width="78" height="20" />
+  </div>
 
-ChronoNav is a lightweight Chrome extension for the [Gemini web app](https://gemini.google.com/).
+  <br />
 
-It solves two specific problems:
+  <div>
+    <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
+    &nbsp;|&nbsp;
+    <a href="https://chromewebstore.google.com/detail/phcknoabakcbekcpfghehngmpgaodabd"><strong>Install Extension</strong></a> ·
+    <a href="./PRIVACY.md">Privacy Policy</a> ·
+    <a href="./CHANGELOG.md">Changelog</a>
+  </div>
 
-1. **Time context (optional, off by default)** — when enabled, it prepends your local time and UTC offset to prompts sent to Gemini, so the model can reason more accurately about "how long ago," "what time it is now," and "yesterday."
-2. **Conversation timeline (Timeline TOC)** — a colored-node timeline on the right edge of the page; click any node to jump to that message.
+  <br />
 
-> 🐌 ChronoNav has passed **100+ installs**, and it continues to pick up users through organic store traffic.
-
-ChronoNav is an independently developed browser extension. It is not affiliated with, endorsed by, or sponsored by Google or Gemini.
-
----
-
-## What's new in v1.0.1
-
-v1.0.1 was submitted for Chrome Web Store review on October 29, 2026. The store may continue to serve v1.0.0 until the update is approved.
-
-- Fixed time-context timestamps disappearing from the timeline after a refresh, including the first message in a new chat and messages sent with Enter.
-- Improved timeline labels so Gemini's screen-reader heading is not repeated in the visible message text.
-- Kept Time Context opt-in and off by default; no new permissions.
-
-See [CHANGELOG.md](./CHANGELOG.md) for the detailed fix history.
-
----
-
-## 💡 Why build it
-
-LLMs are smart, but they usually lack reliable real-world time context.
-
-In long-running tasks this creates subtle but real disconnects: the model may not reliably tell apart "the error half an hour ago," "last night's plan," and "the current state." And once a chat runs dozens or hundreds of turns deep, scrolling back to find earlier context simply doesn't scale.
-
-ChronoNav tackles both layers:
-
-**It adds temporal context under the hood, and reshapes how you navigate long conversations at the UI layer.**
+  <img src="./docs/assets/timeline-overview.png" alt="ChronoNav timeline sidebar inside a Gemini conversation" width="92%" />
+</div>
 
 ---
 
-## ✨ Core Features
+## Overview
 
-### ⏳ Time Context
+Long sessions in [Gemini](https://gemini.google.com/) run into two recurring friction points: finding an earlier prompt or constraint in a 50-turn thread requires endless scrolling, and resuming a thread hours later leaves the model with no reliable sense of elapsed real-world time.
 
-- **Off by default, opt-in**: informed consent first — it never silently modifies your prompts.
-- **One setting, two entry points**: the extension popup, or the clock icon at the top of the sidebar (lit = on, gray = off).
-- **Choose precision**:
-  - Minute (default): `[System Time: 2026-06-18 21:34 +08:00]`
-  - Second: `[System Time: 2026-06-18 21:34:12 +08:00]`
-- **Minimal data**: only a timestamp + numeric UTC offset — **no IANA city name, location, account, or device info**.
-- **Off means hidden**: turning it off stops injection and hides every time in the sidebar (including historically parsed ones), leaving only nodes and text; toggle back on and times reappear.
-- **Transparent, not invisible**: hiding the time prefix in the page UI is a presentation choice. The timestamp is still part of the prompt sent to Gemini, and a first-run notice makes this explicit.
+**ChronoNav** is a lightweight, local-first Chrome extension trusted by **1,000+ users** on the Chrome Web Store to solve both:
 
-### 🗺️ Interactive Timeline TOC
-
-- A timeline of colored nodes is generated automatically on the right.
-- Click any node to smooth-scroll to that message.
-- As you scroll the main page, the sidebar highlights and centers the message currently in view.
-
-### 🖱️ Step-by-Step Navigation
-
-- Minimalist up/down arrows at both ends of the sidebar.
-- Jump one message at a time without scroll-wheel fatigue.
-
-### 🎨 Restrained, Unobtrusive UI
-
-- Follows Gemini's native light/dark themes.
-- When the cursor leaves, the sidebar collapses into a minimal column of colored dots on the right edge.
-- Hover to expand the full timeline.
-
-### ⌨️ Accessibility
-
-- The sidebar is a navigation landmark (`role="navigation"`).
-- Timeline items and arrows carry readable names (`aria-label`).
-- Keyboard friendly: the idle state expands when focus enters the sidebar.
+| Capability | Default | What it does |
+| --- | --- | --- |
+| **Interactive Timeline** | Always ready | Builds a live, clickable outline of your prompts along the right edge of Gemini with real-time scroll tracking and single-step controls. |
+| **Time Context** | **Off** (opt-in) | Prepends a minimal local timestamp and numeric UTC offset to outgoing prompts so Gemini can reason accurately about *"now"*, *"half an hour ago"*, and *"yesterday"*. |
 
 ---
 
-## 🛡️ Data Safety (Zero Tracking)
+## Key Features
 
-ChronoNav is local-first, with a minimal permission surface.
+### 1. Conversation Timeline & Viewport Sync
 
-- **No developer data collection**: no analytics, no tracking, no ads, nothing sent to the developer.
-- **Off by default & transparent**: time context stays off until you opt in.
-- **Minimal requests**: when enabled, only the timestamp and a numeric UTC offset are added locally before your prompt is sent to Google's Gemini service. Nothing is sent to any third-party server other than Gemini itself.
-- **Clear data boundary**: that timestamp does go to Google, and may be stored under Gemini / Google's data-handling rules.
-- **Restrained permissions**: a content script runs only on `gemini.google.com` to read the page DOM, plus the non-sensitive `storage` permission to save local preferences (toggle / precision); no `tabs`, `cookies`, or sync `storage`.
+- **One-click turn jumping** — Every prompt you send becomes a colored node on the right sidebar. Click any node to smooth-scroll directly to that turn.
+- **Live scroll tracking** — As you read through a thread, ChronoNav highlights and centers the active node automatically.
+- **Step-by-step controls** — Minimalist **Previous / Next** chevrons at the top and bottom of the rail let you move turn by turn without scroll-wheel fatigue.
+- **Auto-collapsing frosted-glass UI** — Adapts natively to Gemini's light and dark themes. When idle or while you type, the panel tucks into an unobtrusive column of colored dots and expands smoothly on hover or keyboard focus.
+- **Accessible by design** — Exposes a proper navigation landmark (`role="navigation"`), readable `aria-label` attributes, and full keyboard focus expansion.
 
-See the [privacy policy](./PRIVACY.md) for details.
+### 2. Opt-in Time Context
+
+<table>
+  <thead>
+    <tr>
+      <th width="50%">Time Context: OFF (Default)</th>
+      <th width="50%">Time Context: ON (Opt-in)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><img src="./docs/assets/time-context-off.png" alt="Without Time Context, Gemini guesses the current time" /></td>
+      <td><img src="./docs/assets/time-context-on.png" alt="With Time Context enabled, Gemini reasons accurately with local time" /></td>
+    </tr>
+    <tr>
+      <td>Without a clock anchor, the model has to guess or hallucinate what time it is and how long you have been working.</td>
+      <td>With Time Context enabled, Gemini receives your exact local clock time and responds with accurate temporal reasoning.</td>
+    </tr>
+  </tbody>
+</table>
+
+- **Informed consent first** — Disabled by default. Nothing in your prompt is touched unless you explicitly turn Time Context on via the toolbar popup or the clock button atop the sidebar.
+- **Configurable precision** — Choose **Minute** (`[System Time: 2026-06-18 21:34 +08:00]`, default) or **Second** (`[System Time: 2026-06-18 21:34:12 +08:00]`) for log and debugging workflows.
+- **Minimalist payload** — Includes only the date, clock time, and numeric UTC offset. **Never** includes IANA city names, geolocation, account identifiers, or device fingerprints.
+- **Clean desktop presentation** — ChronoNav hides the `[System Time: ...]` line inside Gemini's desktop message bubble to keep your chat clean, while displaying compact timestamps in the timeline rail. Toggling Time Context off stops injection immediately and hides all timestamps in the sidebar.
 
 ---
 
-## 🚀 Install & Use
+## Installation
 
-### Chrome Web Store
+### Chrome Web Store (Recommended)
 
-ChronoNav is live on the [Chrome Web Store](https://chromewebstore.google.com/detail/chrononav-timeline-for-ge/phcknoabakcbekcpfghehngmpgaodabd).
+1. Install **[ChronoNav — Timeline for Gemini](https://chromewebstore.google.com/detail/phcknoabakcbekcpfghehngmpgaodabd)** from the Chrome Web Store.
+2. Open or refresh [gemini.google.com](https://gemini.google.com/). The timeline rail appears automatically on the right.
+3. *(Optional)* Click the clock icon at the top of the timeline — or the ChronoNav toolbar icon — whenever you want to enable **Time Context**.
 
-> Currently **100+ installs** 🐌
+<details>
+<summary><strong>Install from source (Developer Mode)</strong></summary>
 
-If you just want to use ChronoNav, install the published build from the Chrome Web Store.
-
-### Load in Developer Mode
-
-If you want to run it from source:
+<br />
 
 1. Clone or download this repository.
-2. Open `chrome://extensions/` in Chrome.
-3. Enable **Developer mode** (top-right).
-4. Click **Load unpacked** and select the project root containing `manifest.json`.
-5. Refresh the [Gemini web app](https://gemini.google.com/) — the ChronoNav timeline appears on the right.
+2. Open `chrome://extensions/` in Chrome and enable **Developer mode** in the top-right corner.
+3. Click **Load unpacked** and select the repository root containing `manifest.json`.
+4. Refresh `https://gemini.google.com/`.
 
-> Time context is **off by default**. Turn it on from the popup or the clock at the top of the sidebar when you need it.
+</details>
 
-### Build a store ZIP
+---
+
+## Privacy & Permissions
+
+ChronoNav is engineered with a strict minimal-permission, zero-telemetry architecture:
+
+| Scope | Usage & Boundary |
+| --- | --- |
+| `https://gemini.google.com/*` | Runs only on the Gemini web app to read loaded conversation DOM locally for the timeline and, **only when enabled**, prepend the local timestamp to your outgoing Gemini prompt. Runs on no other websites. |
+| `storage` | Saves local UI preferences (`timeInjectionEnabled`, `timePrecision`, sidebar collapse state) on your device. Never synced externally. |
+| **Zero telemetry** | No analytics, no tracking pixels, no ads, no remote code, and no developer-operated servers. |
+| **Data flow disclosure** | ChronoNav initiates no separate network requests. When Time Context is on, the timestamp travels inside your normal prompt request to Google's Gemini service (which may use Google-operated backend hosts) and may be stored by Google as part of your conversation history. |
+
+ChronoNav does **not** request `tabs`, `cookies`, `history`, sync storage, or `<all_urls>`. Read the full [Privacy Policy](./PRIVACY.md) for complete details.
+
+---
+
+## FAQ
+
+<details>
+<summary><strong>Why do some messages show a timeline node without a timestamp?</strong></summary>
+
+<br />
+
+Gemini's web DOM does not expose per-message timestamps for historical turns. ChronoNav displays timestamps only for prompts that carry a `[System Time: ...]` marker from when Time Context was active — it never fabricates timestamps. Messages sent while Time Context was off, from the mobile app, or from Chrome's built-in *Ask Gemini* side panel (where Chrome blocks third-party extensions) still get clickable navigation nodes without a time label.
+
+</details>
+
+<details>
+<summary><strong>Is the timestamp completely invisible to Gemini or other devices?</strong></summary>
+
+<br />
+
+No. Hiding the `[System Time: ...]` prefix in the desktop chat bubble is purely a local presentation choice to reduce visual clutter. When enabled, the timestamp is part of the prompt text sent to Gemini and may appear in auto-generated chat titles or when viewing the thread on devices without ChronoNav installed.
+
+</details>
+
+<details>
+<summary><strong>Does ChronoNav expand Gemini's context window?</strong></summary>
+
+<br />
+
+No. ChronoNav indexes the user prompts currently loaded in the page DOM for instant visual navigation and optionally supplies local clock context; model token limits remain managed by Gemini.
+
+</details>
+
+---
+
+## Architecture & Development
+
+ChronoNav uses a **zero-build-step** Manifest V3 codebase with no third-party runtime dependencies:
+
+| Path | Responsibility |
+| --- | --- |
+| `manifest.json` | MV3 manifest, narrow host scoping (`gemini.google.com`), and `storage` permission |
+| `content.js` | Isolated-world DOM observer, timeline rendering, active-turn scroll sync, theme detection, and settings bridge |
+| `inject.js` | Main-world request interceptor for opt-in timestamp injection, fail-closed (`enabled: false`) by default |
+| `sidebar.css` | Light/dark glassmorphism rail, idle dot-collapse transitions, and first-run consent notice |
+| `popup.html` / `popup.js` / `popup.css` | Toolbar settings popup for Time Context toggle and minute/second precision |
+| `_locales/` | Localized UI and store strings (`en` and `zh_CN` via `chrome.i18n`) |
+| `scripts/` | Node regression suites (`scripts/test-*.cjs`) and clean Chrome Web Store packager (`scripts/package.ps1`) |
+
+### Validation & Packaging
 
 ```powershell
+# Run syntax checks and regression tests
+node --check content.js
+node --check inject.js
+node --test scripts/test-process-session.cjs scripts/test-p0-label.cjs
+
+# Package runtime-only ZIP into dist/ for Chrome Web Store upload
 powershell -ExecutionPolicy Bypass -File .\scripts\package.ps1
 ```
 
-The script packages only runtime files:
-
-`manifest.json`, `content.js`, `inject.js`, `sidebar.css`, `popup.*`, `icons/`, `_locales/`
-
-Output lands in `dist/`, with `manifest.json` at the ZIP root as required by the Chrome Web Store.
+Contributions, bug reports, and feature discussions are welcome via [GitHub Issues](https://github.com/ThisIsSophieZ/ChronoNav/issues). Please review [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request. For private security or privacy disclosures, email `hi@thebrownielab.com` or see [SECURITY.md](./SECURITY.md).
 
 ---
 
-## 📁 Architecture & Development
+## Disclaimer & License
 
-ChronoNav stays a minimal architecture with **zero build step**.
+ChronoNav is an independently developed browser extension and is not affiliated with, endorsed by, or sponsored by Google or Gemini.
 
-| File | Responsibility |
-| --- | --- |
-| `manifest.json` | MV3 base config, including the `action` popup and `storage` permission |
-| `content.js` | DOM parsing, outline generation, scroll tracking, UI state machine, and the settings bridge (`chrome.storage` ⇄ main world) |
-| `inject.js` | XHR / Fetch interception and time-context injection, gated by toggle/precision, fail-closed by default |
-| `popup.html` / `popup.js` / `popup.css` | Settings UI: time-context toggle, precision, and purpose explanation |
-| `sidebar.css` | Glassmorphism, animations, idle-state layout, clock status control, and first-run notice styles |
-| `icons/` | Extension icons (16 / 32 / 48 / 128) |
-| `_locales/` | Localized UI and store strings (`en` / `zh_CN`, via `chrome.i18n`) |
-
-After editing the source, hit "Reload" on the extensions page and refresh Gemini.
-
-PRs and [issues](https://github.com/ThisIsSophieZ/ChronoNav/issues) are welcome.
-
-For contribution guidelines, see [CONTRIBUTING.md](./CONTRIBUTING.md).
-
-For private security or privacy reports, email `hi@thebrownielab.com` or see [SECURITY.md](./SECURITY.md).
-
----
-
-## 📈 Project Milestones
-
-* **2026-07** — ChronoNav v1.0 shipped
-* **2026-09** — Passed **100+ installs**
-* **2026-10** — Submitted v1.0.1 for Chrome Web Store review
-* Still picking up organic installs after active promotion stopped 🐌
-
-ChronoNav is a small, independent, actively maintained project.
-
-If it happens to solve your problem, feedback, issues, or a ⭐ are all welcome.
-
----
-
-## 📄 License
-
-[MIT](./LICENSE) © ThisIsSophieZ
+Released under the [MIT License](./LICENSE) © ThisIsSophieZ.

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 2026-12-09 — README product refresh
+
+- Refreshed `README.md` and `README.zh-CN.md` with a centered hero, product screenshots under `docs/assets/`, a Time Context off/on visual comparison, structured privacy/permission disclosures, and an FAQ covering untimed historical messages.
+- No runtime code, permissions, version, or release ZIP contents changed in this documentation update.
+
 ### 2026-10-29 — README release summary
 
 - Added concise English and Chinese v1.0.1 summaries to the READMEs, including the submitted-for-review status, refresh persistence fix, timeline label improvement, and unchanged permissions.
