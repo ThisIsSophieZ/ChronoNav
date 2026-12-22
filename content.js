@@ -47,6 +47,9 @@
   const EDITOR_SELECTORS = [
     'div[contenteditable="true"][aria-label*="Enter a prompt"]',
     'div[contenteditable="true"][aria-label*="prompt"]',
+    'div[contenteditable="true"][data-test-id="prompt-input"]',
+    'div[contenteditable="true"][data-lexical-editor="true"]',
+    '[data-testid="vega-composer"] div[contenteditable="true"]',
     'div[contenteditable="true"][data-placeholder]',
     "rich-textarea div[contenteditable=\"true\"]",
     'div.ql-editor[contenteditable="true"]',
@@ -55,18 +58,23 @@
   const CHAT_ROOT_SELECTORS = [
     "chat-window infinite-scroller",
     "chat-window",
+    "[data-chat-scrollport]",
+    '[data-testid="vega-shell"]',
     "main",
     '[role="main"]',
   ];
 
   const USER_MESSAGE_SELECTORS = [
     "user-query",
+    '[data-test-id="user-query"]',
     ".conversation-container user-query",
     '[data-message-author-role="user"]',
     '[data-author-role="user"]',
   ];
 
   let lastTocSignature = "";
+  let lastConversationUrl = "";
+  let renderedMessageNodes = [];
   let lastCapturedPrompt = "";
   let lastCapturedAt = 0;
 
@@ -303,6 +311,7 @@
 
   function getRawMessageText(el) {
     const inner =
+      el.querySelector('[data-testid="user-prompt-content"]') ||
       el.querySelector("div.query-content") ||
       el.querySelector('[data-content="user-message"]') ||
       el.querySelector("message-content") ||
@@ -360,6 +369,7 @@
 
     // 策略 B（兜底）：前缀与正文在同一元素（<br> 软换行）——删掉文本节点里的前缀段（不限位置）。
     const inner =
+      userEl.querySelector('[data-testid="user-prompt-content"]') ||
       userEl.querySelector("div.query-content") ||
       userEl.querySelector('[data-content="user-message"]') ||
       userEl.querySelector("message-content") ||
@@ -475,11 +485,15 @@
   /** ---------- TOC ---------- */
 
   function getChatRoot() {
+    // Prefer a container with visible messages. Gemini can keep an old chat
+    // mounted while switching views, and main can contain the app navigation.
     for (const selector of CHAT_ROOT_SELECTORS) {
-      const el = document.querySelector(selector);
-      if (el) return el;
+      for (const el of document.querySelectorAll(selector)) {
+        if (!el.getClientRects().length || el.closest('nav, aside, [role="navigation"], [hidden], [aria-hidden="true"]')) continue;
+        if (USER_MESSAGE_SELECTORS.some((s) => el.querySelector(s))) return el;
+      }
     }
-    return document.body;
+    return document.body || document.documentElement;
   }
 
   /**
@@ -519,7 +533,8 @@
     for (const selector of USER_MESSAGE_SELECTORS) {
       try {
         root.querySelectorAll(selector).forEach((el) => {
-          if (el && el.textContent && el.textContent.trim()) {
+          if (!el.closest('nav, aside, [role="navigation"], [hidden], [aria-hidden="true"], #' + ROOT_ID) &&
+              el.getClientRects().length && el.textContent && el.textContent.trim()) {
             set.add(el);
           }
         });
@@ -1146,20 +1161,42 @@
     const ul = root.querySelector(`#${TOC_LIST_ID}`);
     if (!ul) return false;
     const nodes = findUserMessageNodes();
+    if (lastConversationUrl !== location.href) {
+      lastConversationUrl = location.href;
+      lastTocSignature = "";
+      renderedMessageNodes = [];
+      tocMetaCache.clear();
+      pendingPromptTimes.length = 0;
+      prevUserNodeCount = 0;
+      tocBootstrapped = false;
+      navTargetLi = null;
+      lastActiveLi = null;
+    }
     // 关键顺序：必须「先读含前缀的原文解析时间，再剥离 DOM」。
     // 否则剥离后 DOM 里的 [System Time: ...] 已消失，刷新历史时（无 pending / 无缓存）时间就会丢成空。
-    const rows = nodes.map((node) => {
-      const raw = getRawMessageText(node);
-      return { node, raw, parsed: parseLeadingSystemTime(raw), pendingHhmm: null };
-    });
-    for (let i = 0; i < nodes.length; i++) {
-      stripSystemTimePrefixFromDom(nodes[i]);
+    // 单节点 try/catch 隔离：某个异常卡片抛错时跳过该节点，避免拖垮整条时间线。
+    const rows = [];
+    for (const node of nodes) {
+      try {
+        const raw = getRawMessageText(node);
+        rows.push({ node, raw, parsed: parseLeadingSystemTime(raw), pendingHhmm: null });
+      } catch (_) {}
     }
-    const signature = computeTocSignature(nodes);
-    if (signature === lastTocSignature) return false;
+    for (let i = 0; i < rows.length; i++) {
+      try {
+        stripSystemTimePrefixFromDom(rows[i].node);
+      } catch (_) {}
+    }
+    const validNodes = rows.map((row) => row.node);
+    const signature =
+      `${rows.length}:` +
+      rows.map((row, index) => `${index}:${row.parsed.stripped}`).join("|");
+    if (signature === lastTocSignature && validNodes.length === renderedMessageNodes.length &&
+        validNodes.every((node, index) => node === renderedMessageNodes[index])) return false;
     lastTocSignature = signature;
+    renderedMessageNodes = validNodes.slice();
     ul.innerHTML = "";
-    if (!nodes.length) {
+    if (!validNodes.length) {
       // 主页 / 新对话等无用户消息：仅保留顶部时钟（CSS .is-empty），大纲与箭头隐藏。
       root.classList.add("is-empty");
       const li = document.createElement("li");
@@ -1176,67 +1213,73 @@
     }
     root.classList.remove("is-empty");
     assignPendingTimesToRows(rows);
-    prevUserNodeCount = nodes.length;
+    prevUserNodeCount = validNodes.length;
     tocBootstrapped = true;
 
     rows.forEach((row, index) => {
-      const { node, parsed, pendingHhmm } = row;
-      const fullText = getMessageText(node);
-      const timeDisplay = parsed.hadStamp
-        ? formatTierTime(parsed.ymd, parsed.hhmm)
-        : pendingHhmm || null;
-      const cacheKey = `${index}\u0000${fullText}`;
-      const meta = ensureNodeMeta(node, index, timeDisplay, cacheKey);
-      const li = document.createElement("li");
-      li.className = "chrono-nav-toc-item toc-item";
-      li.dataset.chronoNodeKey = String(index);
-      li.style.setProperty("--chrono-node-color", meta.color);
-      messageToTocLi.set(node, li);
+      try {
+        const { node, parsed, pendingHhmm } = row;
+        const fullText = parsed.stripped;
+        const timeDisplay = parsed.hadStamp
+          ? formatTierTime(parsed.ymd, parsed.hhmm)
+          : pendingHhmm || null;
+        const cacheKey = `${index}\u0000${fullText}`;
+        const meta = ensureNodeMeta(node, index, timeDisplay, cacheKey);
+        const li = document.createElement("li");
+        li.className = "chrono-nav-toc-item toc-item";
+        li.dataset.chronoNodeKey = String(index);
+        li.style.setProperty("--chrono-node-color", meta.color);
+        messageToTocLi.set(node, li);
 
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "chrono-nav-toc-btn";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "chrono-nav-toc-btn";
 
-      const nodeDot = document.createElement("span");
-      nodeDot.className = "chrono-nav-toc-node";
-      nodeDot.setAttribute("aria-hidden", "true");
+        const nodeDot = document.createElement("span");
+        nodeDot.className = "chrono-nav-toc-node";
+        nodeDot.setAttribute("aria-hidden", "true");
 
-      const content = document.createElement("span");
-      content.className = "chrono-nav-toc-content";
+        const content = document.createElement("span");
+        content.className = "chrono-nav-toc-content";
 
-      const time = document.createElement("span");
-      time.className = "chrono-nav-toc-time";
-      if (meta.timeDisplay) {
-        time.textContent = meta.timeDisplay;
-      } else {
-        time.classList.add("chrono-nav-toc-time--hidden");
-        time.setAttribute("aria-hidden", "true");
-      }
+        const time = document.createElement("span");
+        time.className = "chrono-nav-toc-time";
+        if (meta.timeDisplay) {
+          time.textContent = meta.timeDisplay;
+        } else {
+          time.classList.add("chrono-nav-toc-time--hidden");
+          time.setAttribute("aria-hidden", "true");
+        }
 
-      const label = document.createElement("span");
-      label.className = "chrono-nav-toc-label";
-      // 仅做一个宽松的安全上限，真正的视觉截断交给 CSS 的单行 ellipsis（按侧栏像素宽度自适应，
-      // 中英文都按“能放多少像素”截断，不再被固定字符数卡死）。
-      label.textContent = truncatePreviewText(fullText, 80);
+        const label = document.createElement("span");
+        label.className = "chrono-nav-toc-label";
+        // 仅做一个宽松的安全上限，真正的视觉截断交给 CSS 的单行 ellipsis（按侧栏像素宽度自适应，
+        // 中英文都按“能放多少像素”截断，不再被固定字符数卡死）。
+        label.textContent = truncatePreviewText(fullText, 80);
 
-      content.appendChild(time);
-      content.appendChild(label);
-      btn.appendChild(nodeDot);
-      btn.appendChild(content);
-      // 不设原生 title：侧栏是导航器，点击跳转后在主聊天区读全文（与 ChatGPT / Grok 一致）。
-      // 仅保留 aria-label 供屏幕阅读器读出完整内容，不退化无障碍。
-      const accessibleName = fullText || t("jumpToMessage", [String(index + 1)]);
-      btn.setAttribute("aria-label", accessibleName);
-      btn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        lockNavTarget(li);
-        node.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
-      });
-      li.appendChild(btn);
-      ul.appendChild(li);
+        content.appendChild(time);
+        content.appendChild(label);
+        btn.appendChild(nodeDot);
+        btn.appendChild(content);
+        // 不设原生 title：侧栏是导航器，点击跳转后在主聊天区读全文（与 ChatGPT / Grok 一致）。
+        // 仅保留 aria-label 供屏幕阅读器读出完整内容，不退化无障碍。
+        const accessibleName = fullText || t("jumpToMessage", [String(index + 1)]);
+        btn.setAttribute("aria-label", accessibleName);
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          lockNavTarget(li);
+          if (node.isConnected && renderedMessageNodes[index] === node) {
+            node.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+          } else {
+            scheduleToc();
+          }
+        });
+        li.appendChild(btn);
+        ul.appendChild(li);
+      } catch (_) {}
     });
-    syncMessageTracking(nodes);
+    syncMessageTracking(validNodes);
     return true;
   }
 
@@ -1261,11 +1304,27 @@
 
   function startTocObserver() {
     ensureTocRoot();
-    const target = getChatRoot();
-    const obs = new MutationObserver(() => scheduleToc());
+    // The chat container itself is replaced during SPA navigation.
+    const target = document.documentElement;
+    const obs = new MutationObserver((records) => {
+      if (records.some((record) => {
+        const el = record.target.nodeType === Node.ELEMENT_NODE ? record.target : record.target.parentElement;
+        return !el?.closest('#' + ROOT_ID + ', #' + FAB_UP_ID + ', #' + FAB_DOWN_ID);
+      })) scheduleToc();
+    });
     // characterData 必不可少：刷新时 Gemini 常先插入气泡、再用文本节点更新（characterData）把
     // 带 [System Time:] 的历史正文水合回来。只监听 childList 会漏掉这一步，导致前缀重新泄漏到明文。
     obs.observe(target, { childList: true, subtree: true, characterData: true });
+    window.addEventListener("popstate", scheduleToc);
+    // pushState does not emit popstate; check the URL even when the view has
+    // no DOM changes yet. Avoid patching the page's history methods.
+    let observedUrl = location.href;
+    setInterval(() => {
+      if (observedUrl !== location.href) {
+        observedUrl = location.href;
+        scheduleToc();
+      }
+    }, 500);
     scheduleToc();
   }
 

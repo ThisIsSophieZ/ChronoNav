@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 2026-12-22 — Gemini Agent (/agent) timeline navigation support
+
+- **Cause:** Gemini's `/agent` view mounts a React/Base-UI/Lexical island outside `<chat-window>`, rendering user turns as `<div data-test-id="user-query">` inside `[data-chat-scrollport]` and unmounting the prior `<chat-window>`. The old observer stayed attached to the detached `<chat-window>`, leaving stale items from previous chats, while direct navigation to `/agent` matched zero `<user-query>` tags.
+- **Fixed:** Observe `document.documentElement` with URL-change reset (`popstate` + lightweight URL polling) to clear stale items on SPA transitions; add `[data-test-id="user-query"]`, `[data-testid="user-prompt-content"]`, `[data-chat-scrollport]` / `[data-testid="vega-shell"]`, and the Lexical composer (`[data-test-id="prompt-input"]` / `[data-lexical-editor="true"]`) selectors so timeline rendering, click-to-jump, scroll tracking, and input-focus auto-collapse work on `/agent`. Isolate per-node parsing, prefix stripping, and rendering with `try/catch` so unexpected Agent DOM nodes cannot break sibling items.
+- **Validation:** `node --check content.js`, `node --check inject.js`, and `node --test scripts/test-p0-label.cjs scripts/test-process-session.cjs scripts/test-agent-view.cjs` pass 12/12. User confirmed live Chrome behavior on `/agent`.
+
 ### 2026-12-09 — README product refresh
 
 - Refreshed `README.md` and `README.zh-CN.md` with a centered hero, product screenshots under `docs/assets/`, a Time Context off/on visual comparison, structured privacy/permission disclosures, and an FAQ covering untimed historical messages.
