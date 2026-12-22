@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-### 2026-12-22 — Narrow-column auto-hide and softer hover shadows
+## v1.1.0 — 2026-12-22
+
+### Narrow-column auto-hide and softer hover shadows
 
 - Automatically fade out `#mate-sidebar` (`chrono-nav-narrow-hidden`) when the active chat column or right gutter is too narrow for the idle dot rail to sit clear of right-aligned user bubbles (e.g. when the Agent Activity split panel squeezes the transcript column), and restore it when space returns.
 - Rebalanced horizontal padding between `.mate-list-container` (`8px`) and `.chrono-nav-toc-list` (`10px`, keeping `--gutter: 18px` unchanged) and softened `.chrono-nav-toc-btn:hover` elevation shadows so they no longer get hard-clipped on the left/right scroll boundaries.
@@ -29,6 +31,8 @@
 
 - Refreshed `README.md` and `README.zh-CN.md` with a centered hero, product screenshots under `docs/assets/`, a Time Context off/on visual comparison, structured privacy/permission disclosures, and an FAQ covering untimed historical messages.
 - No runtime code, permissions, version, or release ZIP contents changed in this documentation update.
+
+## v1.0.1 — 2026-10-29
 
 ### 2026-10-29 — README release summary
 

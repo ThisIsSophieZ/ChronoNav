@@ -49,7 +49,8 @@ Long sessions in [Gemini](https://gemini.google.com/) run into two recurring fri
 - **One-click turn jumping** — Every prompt you send becomes a colored node on the right sidebar. Click any node to smooth-scroll directly to that turn.
 - **Live scroll tracking** — As you read through a thread, ChronoNav highlights and centers the active node automatically.
 - **Step-by-step controls** — Minimalist **Previous / Next** chevrons at the top and bottom of the rail let you move turn by turn without scroll-wheel fatigue.
-- **Auto-collapsing frosted-glass UI** — Adapts natively to Gemini's light and dark themes. When idle or while you type, the panel tucks into an unobtrusive column of colored dots and expands smoothly on hover or keyboard focus.
+- **Auto-collapsing Material 3 UI** — Adapts natively to Gemini's light and dark themes with matching rounded corners. When idle or while you type, the panel tucks into an unobtrusive column of colored dots and expands smoothly on hover or keyboard focus.
+- **Route-aware & split-panel friendly** — Appears only on actual chat surfaces (`/app`, `/gem`, and navigation-only mode on `/agent`), stays completely hidden on non-chat pages (Library, Images, Scheduled, Students, etc.), shifts left smoothly when the Agent Activity panel opens, and auto-hides in narrow columns so it never overlaps your messages.
 - **Accessible by design** — Exposes a proper navigation landmark (`role="navigation"`), readable `aria-label` attributes, and full keyboard focus expansion.
 
 ### 2. Opt-in Time Context
@@ -168,7 +169,7 @@ ChronoNav uses a **zero-build-step** Manifest V3 codebase with no third-party ru
 # Run syntax checks and regression tests
 node --check content.js
 node --check inject.js
-node --test scripts/test-process-session.cjs scripts/test-p0-label.cjs
+node --test scripts/test-p0-label.cjs scripts/test-process-session.cjs scripts/test-agent-view.cjs
 
 # Package runtime-only ZIP into dist/ for Chrome Web Store upload
 powershell -ExecutionPolicy Bypass -File .\scripts\package.ps1

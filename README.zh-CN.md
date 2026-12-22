@@ -49,7 +49,8 @@
 - **一键直达任意轮次** — 你的每条提问都会实时映射为右侧侧栏上的彩色节点，点击即可平滑滚动至对应位置。
 - **阅读位置实时追踪** — 滚动主聊天区时，侧栏会自动识别当前视口所在轮次，同步高亮并将节点保持在可视区内。
 - **单步快速切换** — 侧栏首尾配备极简的 **上一条 / 下一条** 按钮，方便在相邻几轮对话间快速比对，告别滚轮疲劳。
-- **低干扰毛玻璃交互** — 原生跟随 Gemini 深色 / 浅色主题；当鼠标移开或聚焦输入框打字时，自动收拢为右侧边缘的一列极简圆点，悬停或键盘聚焦时再平滑展开。
+- **原生 Material 3 质感与低干扰交互** — 原生跟随 Gemini 深色 / 浅色主题与大圆角卡片风格；当鼠标移开或聚焦输入框打字时，自动收拢为右侧边缘的一列极简圆点，悬停或键盘聚焦时再平滑展开。
+- **按页面智能显隐与分屏避让** — 仅在真正的对话页出现（`/app`、`/gem` 为完整模式；自带时间感知的 `/agent` 为纯导航模式，不显示时钟且不注入时间），在 Library、Images、Scheduled、Students 等非对话页自动隐藏；打开「活动记录」分屏时自动平滑左移，聊天栏过窄时自动淡出，绝不遮挡消息气泡。
 - **完整无障碍支持** — 具备标准导航地标语义（`role="navigation"`）、完整可读的 `aria-label` 以及键盘焦点自动展开能力。
 
 ### 2. 按需开启的时间上下文（Time Context）
@@ -168,7 +169,7 @@ ChronoNav 采用 **无构建依赖（Zero Build Step）** 的原生 Manifest V3 
 # 运行语法检查与自动化回归测试
 node --check content.js
 node --check inject.js
-node --test scripts/test-process-session.cjs scripts/test-p0-label.cjs
+node --test scripts/test-p0-label.cjs scripts/test-process-session.cjs scripts/test-agent-view.cjs
 
 # 生成仅含运行时文件的 Chrome Web Store 上传包（输出至 dist/）
 powershell -ExecutionPolicy Bypass -File .\scripts\package.ps1

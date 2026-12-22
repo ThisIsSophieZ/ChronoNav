@@ -1483,7 +1483,7 @@
   function boot() {
     // 构建标记：刷新 Gemini 后控制台若能看到该行，说明已加载到最新 content script（用于排查"扩展没真正重载"）。
     try {
-      console.info("[ChronoNav] content build 2026-06-26j loaded");
+      console.info("[ChronoNav] content v1.1.0 loaded");
     } catch (_) {}
     bindInputSync();
     bindNativeEdgeYield();
