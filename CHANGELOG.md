@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 2026-12-22 — Material 3 corner-radius polish
+
+- Refined `sidebar.css` corner radii to match Gemini's Material 3 surfaces: `24px` outer glass container, `14px` concentric item highlights, `20px` first-run notice, and `9999px` pill action buttons.
+
 ### 2026-12-22 — Route-aware visibility and Time Context scoping
 
 - **Changed:** Scope ChronoNav by Gemini route instead of showing a floating clock on non-chat surfaces:

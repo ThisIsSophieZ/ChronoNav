@@ -149,7 +149,7 @@
   display: flex;
   flex-direction: column;
   padding: 14px 12px 12px 12px;
-  border-radius: 16px;
+  border-radius: 24px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   background: rgba(255, 255, 255, 0.16);
   box-shadow:
@@ -304,8 +304,8 @@
   transform: translateX(-100%) translateX(20px);
   z-index: 100000;
   width: min(300px, 76vw);
-  padding: 13px 15px;
-  border-radius: 14px;
+  padding: 14px 16px;
+  border-radius: 20px;
   border: 1px solid rgba(0, 0, 0, 0.1);
   background: var(--chrono-fr-bg);
   color: #1f1f1f;
@@ -320,7 +320,7 @@
   content: "";
   position: absolute;
   top: -7px;
-  right: 16px;
+  right: 20px;
   width: 0;
   height: 0;
   border-left: 7px solid transparent;
@@ -352,8 +352,8 @@
   font: inherit;
   font-size: 12px;
   font-weight: 500;
-  padding: 6px 12px;
-  border-radius: 8px;
+  padding: 6px 14px;
+  border-radius: 9999px;
   cursor: pointer;
   border: 1px solid transparent;
 }
@@ -465,7 +465,7 @@
   margin: 0;
   padding: var(--row-pad-y) 12px var(--row-pad-y) 42px;
   border: none;
-  border-radius: 10px;
+  border-radius: 14px;
   text-align: left;
   cursor: pointer;
   background: transparent;
