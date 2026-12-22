@@ -23,6 +23,24 @@
   const TOGGLE_ID = "chrono-nav-toc-toggle";
   const COLLAPSED_CLASS = "is-collapsed";
   const IDLE_CLASS = "is-idle";
+  const ROUTE_HIDDEN_CLASS = "chrono-nav-route-hidden";
+  const NO_TIME_CLASS = "chrono-nav-no-time";
+  const YIELD_NATIVE_CLASS = "chrono-nav-yield-native";
+  const NATIVE_SCRUBBER_SELECTOR = '[data-testid="vega-thread-scrubber-track"]';
+  const AGENT_TRANSCRIPT_SELECTOR = '[data-testid="chat-split-transcript-column"], [data-chat-scrollport]';
+  const NATIVE_EDGE_ZONE_PX = 26;
+  let observedTranscriptEl = null;
+  let transcriptResizeObserver = null;
+  /** 仅在真正的对话页展示 ChronoNav：/app 与 /gem/<id> 为完整模式，/agent 为纯导航模式，其余非对话页隐藏。 */
+  const FULL_CHAT_ROUTE_RE = /^(\/u\/\d+)?\/(app(\/|$)|gem\/[^/]+(\/|$))/;
+  const AGENT_ROUTE_RE = /^(\/u\/\d+)?\/agent(\/|$)/;
+
+  function getRouteMode(pathname) {
+    const p = typeof pathname === "string" ? pathname : (location && location.pathname) || "";
+    if (FULL_CHAT_ROUTE_RE.test(p)) return "full";
+    if (AGENT_ROUTE_RE.test(p)) return "nav-only";
+    return "hidden";
+  }
   /** 鼠标离开侧栏后延迟收起为极简点阵 */
   const IDLE_LEAVE_MS = 1500;
   /** 首屏渲染后，若用户一直未与侧栏交互，延迟自动收起为点阵（兼顾可发现性与不打扰） */
@@ -241,9 +259,9 @@
   }
 
   function captureSendTime(text) {
-    // 时间上下文关闭时不注入，也不应在本地缓存发送时刻；否则关闭期间发送的消息
-    // 会留下一个从未发给 Gemini 的时间，重新开启后被 CSS 取消隐藏即“凭空出现”。
-    if (!currentSettings.enabled) return;
+    // 时间上下文关闭或当前路由不支持时间上下文（如 /agent、非对话页）时不注入，也不在本地缓存发送时刻；
+    // 否则关闭期间发送的消息会留下一个从未发给 Gemini 的时间，重新开启后被 CSS 取消隐藏即“凭空出现”。
+    if (!currentSettings.enabled || getRouteMode() !== "full") return;
     const normalized = normalizePromptText(text);
     if (!normalized) return;
     const now = Date.now();
@@ -439,7 +457,7 @@
   function bindInputSync() {
     const onInput = (e) => {
       if (isPromptEditorTarget(e.target)) {
-        syncPromptText(readEditorText(e.target));
+        if (getRouteMode() === "full") syncPromptText(readEditorText(e.target));
         collapseSidebarForInput();
       }
     };
@@ -457,6 +475,7 @@
     );
 
     const onSendHint = () => {
+      if (getRouteMode() !== "full") return;
       const editor = getPrimaryEditor();
       if (!editor) return;
       const text = readEditorText(editor);
@@ -869,6 +888,13 @@
   }
 
   function ensureChatScrollListener() {
+    if (getRouteMode() === "hidden") {
+      if (chatScrollEl) {
+        chatScrollEl.removeEventListener("scroll", onChatScroll, { capture: true });
+        chatScrollEl = null;
+      }
+      return;
+    }
     const el = getChatScrollTarget();
     if (el === chatScrollEl) return;
     if (chatScrollEl) {
@@ -1089,6 +1115,7 @@
    * 明确告知「会把本地时间随请求发给 Google」以及在哪里开关。仅在未关闭过时显示。
    */
   function maybeShowFirstRunNotice() {
+    if (getRouteMode() !== "full") return;
     try {
       chrome.storage.local.get([SK_FIRST_RUN_DONE], (res) => {
         if (res && res[SK_FIRST_RUN_DONE]) return;
@@ -1127,8 +1154,11 @@
   }
 
   function ensureTocRoot() {
+    const routeMode = getRouteMode();
     let root = document.getElementById(ROOT_ID);
     if (root) {
+      root.classList.toggle(ROUTE_HIDDEN_CLASS, routeMode === "hidden");
+      root.classList.toggle(NO_TIME_CLASS, routeMode === "nav-only");
       ensureMateSidebarStructure(root);
       bindToggle(root);
       applyCollapsedState(root, isTocCollapsed());
@@ -1144,6 +1174,10 @@
     root = document.createElement("div");
     root.id = ROOT_ID;
     root.setAttribute("data-chrono-nav", "toc");
+    root.classList.toggle(ROUTE_HIDDEN_CLASS, routeMode === "hidden");
+    root.classList.toggle(NO_TIME_CLASS, routeMode === "nav-only");
+    if (routeMode !== "nav-only") root.classList.remove(YIELD_NATIVE_CLASS);
+    syncSidebarRightOffset(root);
     root.innerHTML = getSidebarInnerHtml();
     document.documentElement.appendChild(root);
     bindToggle(root);
@@ -1160,7 +1194,11 @@
     const root = ensureTocRoot();
     const ul = root.querySelector(`#${TOC_LIST_ID}`);
     if (!ul) return false;
-    const nodes = findUserMessageNodes();
+    const routeMode = getRouteMode();
+    root.classList.toggle(ROUTE_HIDDEN_CLASS, routeMode === "hidden");
+    root.classList.toggle(NO_TIME_CLASS, routeMode === "nav-only");
+    if (routeMode !== "nav-only") root.classList.remove(YIELD_NATIVE_CLASS);
+    syncSidebarRightOffset(root);
     if (lastConversationUrl !== location.href) {
       lastConversationUrl = location.href;
       lastTocSignature = "";
@@ -1171,7 +1209,21 @@
       tocBootstrapped = false;
       navTargetLi = null;
       lastActiveLi = null;
+      if (routeMode === "full") maybeShowFirstRunNotice();
     }
+    if (routeMode === "hidden") {
+      if (lastTocSignature !== "__hidden__") {
+        lastTocSignature = "__hidden__";
+        renderedMessageNodes = [];
+        ul.innerHTML = "";
+        root.classList.add("is-empty");
+        syncMessageTracking([]);
+        updateFabState();
+        return true;
+      }
+      return false;
+    }
+    const nodes = findUserMessageNodes();
     // 关键顺序：必须「先读含前缀的原文解析时间，再剥离 DOM」。
     // 否则剥离后 DOM 里的 [System Time: ...] 已消失，刷新历史时（无 pending / 无缓存）时间就会丢成空。
     // 单节点 try/catch 隔离：某个异常卡片抛错时跳过该节点，避免拖垮整条时间线。
@@ -1328,12 +1380,77 @@
     scheduleToc();
   }
 
+  function getAgentRightEdge() {
+    const col = document.querySelector(AGENT_TRANSCRIPT_SELECTOR);
+    if (col && typeof col.getBoundingClientRect === "function") {
+      const r = col.getBoundingClientRect();
+      if (r && r.width > 0 && r.right > 0) return r.right;
+    }
+    return window.innerWidth;
+  }
+
+  function syncSidebarRightOffset(root) {
+    const el = root || document.getElementById(ROOT_ID);
+    if (!el) return;
+    if (getRouteMode() !== "nav-only") {
+      el.style.setProperty("--chrono-panel-offset", "0px");
+      if (transcriptResizeObserver) {
+        try { transcriptResizeObserver.disconnect(); } catch (_) {}
+        observedTranscriptEl = null;
+      }
+      return;
+    }
+    const col = document.querySelector(AGENT_TRANSCRIPT_SELECTOR);
+    if (col && col !== observedTranscriptEl && typeof ResizeObserver === "function") {
+      try {
+        if (!transcriptResizeObserver) {
+          transcriptResizeObserver = new ResizeObserver(() => syncSidebarRightOffset());
+        } else {
+          transcriptResizeObserver.disconnect();
+        }
+        transcriptResizeObserver.observe(col);
+        observedTranscriptEl = col;
+      } catch (_) {}
+    }
+    const rightEdge = getAgentRightEdge();
+    const offset = Math.max(0, Math.round(window.innerWidth - rightEdge));
+    el.style.setProperty("--chrono-panel-offset", `${offset}px`);
+  }
+
+  function bindNativeEdgeYield() {
+    let wasNearEdge = false;
+    window.addEventListener("resize", () => syncSidebarRightOffset(), { passive: true });
+    document.addEventListener(
+      "pointermove",
+      (e) => {
+        if (getRouteMode() !== "nav-only") {
+          if (wasNearEdge) {
+            wasNearEdge = false;
+            document.getElementById(ROOT_ID)?.classList.remove(YIELD_NATIVE_CLASS);
+          }
+          return;
+        }
+        const rightEdge = getAgentRightEdge();
+        const dist = rightEdge - e.clientX;
+        const nearEdge = dist >= 0 && dist <= NATIVE_EDGE_ZONE_PX;
+        if (nearEdge === wasNearEdge) return;
+        wasNearEdge = nearEdge;
+        const root = document.getElementById(ROOT_ID);
+        if (!root) return;
+        const shouldYield = nearEdge && !!document.querySelector(NATIVE_SCRUBBER_SELECTOR);
+        root.classList.toggle(YIELD_NATIVE_CLASS, shouldYield);
+      },
+      { passive: true }
+    );
+  }
+
   function boot() {
     // 构建标记：刷新 Gemini 后控制台若能看到该行，说明已加载到最新 content script（用于排查"扩展没真正重载"）。
     try {
       console.info("[ChronoNav] content build 2026-06-26j loaded");
     } catch (_) {}
     bindInputSync();
+    bindNativeEdgeYield();
     startTocObserver();
     startThemeWatcher();
     loadSettings(() => {

@@ -84,6 +84,20 @@
     true
   );
 
+  /** 仅在标准对话页（/app、/gem/<id>）注入时间上下文；/agent 原生已有时间感知，非对话页（如生图）无需注入。 */
+  const TIME_CONTEXT_ROUTE_RE = /^(\/u\/\d+)?\/(app(\/|$)|gem\/[^/]+(\/|$))/;
+
+  function isTimeContextRoute() {
+    try {
+      const p =
+        (location && typeof location.pathname === "string" && location.pathname) ||
+        new URL(location.href).pathname;
+      return TIME_CONTEXT_ROUTE_RE.test(p);
+    } catch (_) {
+      return false;
+    }
+  }
+
   function shouldAugment(url) {
     if (!url || typeof url !== "string") return false;
     // Gemini 可能用相对 URL（如 /_/BardChatUi/data/batchexecute）发请求，
@@ -413,6 +427,7 @@
 
       if (
         !settings.enabled ||
+        !isTimeContextRoute() ||
         method === "GET" ||
         method === "HEAD" ||
         !shouldAugment(req.url) ||
@@ -446,6 +461,7 @@
 
     if (
       !settings.enabled ||
+      !isTimeContextRoute() ||
       method === "GET" ||
       method === "HEAD" ||
       !shouldAugment(url) ||
@@ -488,6 +504,7 @@
 
     if (
       !settings.enabled ||
+      !isTimeContextRoute() ||
       method === "GET" ||
       method === "HEAD" ||
       !(processSession || shouldAugment(url)) ||

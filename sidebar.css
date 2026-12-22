@@ -4,7 +4,8 @@
   position: fixed;
   top: 50%;
   --viewport-edge: 16px;
-  right: var(--viewport-edge);
+  --chrono-panel-offset: 0px;
+  right: calc(var(--viewport-edge) + var(--chrono-panel-offset));
   transform: translateY(-50%);
   width: 280px;
   max-height: 80vh;
@@ -34,7 +35,8 @@
   border-radius: 0;
   transition:
     width 0.4s ease-in-out,
-    max-height 0.4s ease-in-out;
+    max-height 0.4s ease-in-out,
+    right 0.22s ease;
 }
 
 @media (max-width: 1280px) {
@@ -53,6 +55,33 @@
 
 #mate-sidebar * {
   box-sizing: border-box;
+}
+
+/* 非对话页面（Library / Images / Scheduled / Students 等）：整栏隐藏 */
+#mate-sidebar.chrono-nav-route-hidden {
+  display: none !important;
+}
+
+/* 原生具备时间感知的对话页（如 /agent）：仅保留导航，隐藏顶部时钟与时间标签；无用户消息时整栏隐藏 */
+#mate-sidebar.chrono-nav-no-time {
+  --viewport-edge: 34px;
+  transition:
+    width 0.4s ease-in-out,
+    max-height 0.4s ease-in-out,
+    right 0.22s ease,
+    opacity 0.18s ease;
+}
+
+#mate-sidebar.chrono-nav-no-time .mate-nav-top,
+#mate-sidebar.chrono-nav-no-time .chrono-nav-toc-time,
+#mate-sidebar.chrono-nav-no-time.is-empty {
+  display: none !important;
+}
+
+/* 鼠标主动贴近最右侧 24px 唤起官方导航时，ChronoNav 柔和淡出让出浮层空间 */
+#mate-sidebar.chrono-nav-no-time.chrono-nav-yield-native {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 /* 无用户消息（主页 / 新对话）：仅保留顶部时钟吊坠，便于空会话也能开关时间上下文 */

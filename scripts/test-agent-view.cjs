@@ -264,11 +264,17 @@ function createDomEnv(initialHref = 'https://gemini.google.com/app/conv-1') {
     disconnect() {}
   }
 
-  const locationObj = { href: initialHref };
+  const locationObj = {
+    href: initialHref,
+    get pathname() {
+      try { return new URL(this.href).pathname; } catch (_) { return ''; }
+    },
+  };
   const rafQueue = [];
   const intervals = [];
   const winListeners = new Map();
   const win = {
+    innerWidth: 1122,
     innerHeight: 900,
     location: locationObj,
     localStorage: { getItem: () => null, setItem: () => {} },
@@ -463,4 +469,59 @@ test('Malformed or throwing message node is isolated without breaking sibling ti
   const items = doc.querySelectorAll('#chrono-nav-toc-list li.toc-item');
   assert.equal(items.length, 1);
   assert.equal(items[0].querySelector('.chrono-nav-toc-label').textContent, 'Healthy turn');
+});
+
+test('Route gating hides sidebar on non-chat pages, hides clock on /agent, and enables full mode on /app and /gem/<id>', () => {
+  const env = createDomEnv('https://gemini.google.com/students');
+  const { doc, locationObj, intervals } = env;
+  const sidebar = doc.getElementById('mate-sidebar');
+
+  // Non-chat routes: /students, /images, /mystuff, /scheduled, /gems (gallery)
+  for (const route of ['/students', '/images', '/mystuff', '/scheduled', '/gems', '/videos', '/labs']) {
+    locationObj.href = 'https://gemini.google.com' + route;
+    intervals.forEach(fn => fn());
+    env.flushRaf();
+    assert.ok(sidebar.classList.contains('chrono-nav-route-hidden'), `expected hidden on ${route}`);
+    assert.ok(!sidebar.classList.contains('chrono-nav-no-time'), `unexpected no-time on ${route}`);
+  }
+
+  // /agent and /u/0/agent: nav-only mode (visible sidebar, clock hidden)
+  for (const route of ['/agent', '/u/0/agent']) {
+    locationObj.href = 'https://gemini.google.com' + route;
+    intervals.forEach(fn => fn());
+    env.flushRaf();
+    assert.ok(!sidebar.classList.contains('chrono-nav-route-hidden'), `expected visible on ${route}`);
+    assert.ok(sidebar.classList.contains('chrono-nav-no-time'), `expected no-time on ${route}`);
+  }
+
+  // /app, /app/<id>, /gem/<id>, /u/1/gem/<id>/<chat>: full mode
+  for (const route of ['/app', '/app/abc123', '/gem/my-gem', '/u/1/gem/my-gem/chat-1']) {
+    locationObj.href = 'https://gemini.google.com' + route;
+    intervals.forEach(fn => fn());
+    env.flushRaf();
+    assert.ok(!sidebar.classList.contains('chrono-nav-route-hidden'), `expected visible on ${route}`);
+    assert.ok(!sidebar.classList.contains('chrono-nav-no-time'), `expected full mode on ${route}`);
+  }
+});
+
+test('Agent Activity split panel shifts sidebar left via --chrono-panel-offset and restores on close', () => {
+  const env = createDomEnv('https://gemini.google.com/agent');
+  const { FakeElement, doc } = env;
+  const sidebar = doc.getElementById('mate-sidebar');
+
+  const transcriptCol = new FakeElement('div', { 'data-testid': 'chat-split-transcript-column' });
+  transcriptCol._rects = [{ top: 0, bottom: 829, height: 829, width: 834, right: 1122 }];
+  doc.body.appendChild(transcriptCol);
+  env.triggerMutation(transcriptCol);
+  assert.equal(sidebar.style.getPropertyValue('--chrono-panel-offset'), '0px');
+
+  // Activity panel opens on the right (416px wide), shrinking transcriptCol.right to 706.
+  transcriptCol._rects = [{ top: 0, bottom: 829, height: 829, width: 418, right: 706 }];
+  env.triggerMutation(transcriptCol);
+  assert.equal(sidebar.style.getPropertyValue('--chrono-panel-offset'), '416px');
+
+  // Activity panel closes, transcriptCol returns to right: 1122.
+  transcriptCol._rects = [{ top: 0, bottom: 829, height: 829, width: 834, right: 1122 }];
+  env.triggerMutation(transcriptCol);
+  assert.equal(sidebar.style.getPropertyValue('--chrono-panel-offset'), '0px');
 });

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### 2026-12-22 — Route-aware visibility and Time Context scoping
+
+- **Changed:** Scope ChronoNav by Gemini route instead of showing a floating clock on non-chat surfaces:
+  - `/app` and `/gem/<id>` (including multi-account `/u/<n>/...` paths): full timeline + opt-in Time Context.
+  - `/agent` (including `/u/<n>/agent`): navigation-only mode — keeps the timeline rail while hiding the clock toggle and disabling Time Context capture/injection (Agent natively tracks time and heartbeats); tracks `chat-split-transcript-column` width via `--chrono-panel-offset` + `ResizeObserver` so ChronoNav smoothly shifts left of the opened Activity panel; offsets `--viewport-edge` to `34px` to clear Google's `24px` right-edge scrubber trigger and smoothly fades out when hovering that right edge while `[data-testid="vega-thread-scrubber-track"]` is mounted; hides completely when no user turns are present.
+  - All other non-chat routes (`Library`, `Images`, `Scheduled`, `Students`, `Videos`, `Labs`, `/gems` gallery, etc.): hide the sidebar completely and skip Time Context injection in both `content.js` and `inject.js`.
+- **Validation:** `node --check content.js`, `node --check inject.js`, `git diff --check`, and `node --test scripts/test-p0-label.cjs scripts/test-process-session.cjs scripts/test-agent-view.cjs` pass 15/15. Live Chrome reload verified by user.
+
 ### 2026-12-22 — Gemini Agent (/agent) timeline navigation support
 
 - **Cause:** Gemini's `/agent` view mounts a React/Base-UI/Lexical island outside `<chat-window>`, rendering user turns as `<div data-test-id="user-query">` inside `[data-chat-scrollport]` and unmounting the prior `<chat-window>`. The old observer stayed attached to the detached `<chat-window>`, leaving stale items from previous chats, while direct navigation to `/agent` matched zero `<user-query>` tags.

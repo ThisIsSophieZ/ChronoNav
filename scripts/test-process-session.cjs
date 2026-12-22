@@ -29,7 +29,7 @@ function body(prompt) {
   return 'count=1&ofs=7&req0___data__=' + encodeURIComponent(envelope(prompt).toString('base64'));
 }
 
-function harness() {
+function harness(href = 'https://gemini.google.com/app') {
   const handlers = new Map();
   const window = {
     addEventListener(name, fn) { handlers.set(name, fn); },
@@ -49,7 +49,7 @@ function harness() {
     TextEncoder, TextDecoder, Uint8Array,
     atob: value => Buffer.from(value, 'base64').toString('binary'),
     btoa: value => Buffer.from(value, 'binary').toString('base64'),
-    location: { href: 'https://gemini.google.com/app' },
+    location: { href, pathname: new URL(href).pathname },
   });
   return {
     send(prompt, payload = body(prompt), url = endpoint) {
@@ -163,4 +163,28 @@ test('disabled, mismatched, malformed, or unrelated requests stay byte-identical
   assert.equal(h.send(prompt), original);
   h.sync(prompt);
   assert.equal(h.send(prompt, 'count=1&req0___data__=invalid%'), 'count=1&req0___data__=invalid%');
+});
+
+test('time injection is skipped on /agent and non-chat routes, and allowed on /gem/<id>', () => {
+  const prompt = 'Generate a sunset cat';
+  const original = body(prompt);
+
+  for (const url of [
+    'https://gemini.google.com/agent',
+    'https://gemini.google.com/images',
+    'https://gemini.google.com/students',
+    'https://gemini.google.com/gems',
+  ]) {
+    const h = harness(url);
+    h.enable();
+    h.sync(prompt, true);
+    assert.equal(h.send(prompt, original), original, `expected unchanged body on ${url}`);
+  }
+
+  const gem = harness('https://gemini.google.com/gem/custom-gem-1');
+  gem.enable();
+  gem.sync(prompt, true);
+  const gemResult = gem.send(prompt, original);
+  const decoded = Buffer.from(new URLSearchParams(gemResult).get('req0___data__'), 'base64').toString('utf8');
+  assert.match(decoded, /\[System Time:/);
 });
