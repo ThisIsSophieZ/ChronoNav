@@ -26,8 +26,10 @@
   const ROUTE_HIDDEN_CLASS = "chrono-nav-route-hidden";
   const NO_TIME_CLASS = "chrono-nav-no-time";
   const YIELD_NATIVE_CLASS = "chrono-nav-yield-native";
+  const NARROW_HIDDEN_CLASS = "chrono-nav-narrow-hidden";
   const NATIVE_SCRUBBER_SELECTOR = '[data-testid="vega-thread-scrubber-track"]';
   const AGENT_TRANSCRIPT_SELECTOR = '[data-testid="chat-split-transcript-column"], [data-chat-scrollport]';
+  const CHAT_COLUMN_SELECTOR = '[data-testid="chat-split-transcript-column"], [data-chat-scrollport], chat-window';
   const NATIVE_EDGE_ZONE_PX = 26;
   let observedTranscriptEl = null;
   let transcriptResizeObserver = null;
@@ -1389,18 +1391,46 @@
     return window.innerWidth;
   }
 
+  function isChatColumnTooNarrow(colRect, routeMode) {
+    if (!colRect || !(colRect.width > 0)) return false;
+    // 点阵轨中线需要足够右侧留白，避免压在右对齐的用户消息气泡上。
+    const minGutter = routeMode === "nav-only" ? 76 : 56;
+    const minColWidth = routeMode === "nav-only" ? 860 : 760;
+    if (colRect.width < minColWidth) return true;
+    if (colRect.right > 0 && renderedMessageNodes.length > 0) {
+      for (let i = renderedMessageNodes.length - 1; i >= Math.max(0, renderedMessageNodes.length - 6); i--) {
+        const node = renderedMessageNodes[i];
+        if (!node || !node.isConnected || typeof node.getBoundingClientRect !== "function") continue;
+        // 优先取气泡本体（如 user-prompt-bubble / query-content），避免外层 100% 宽容器误判。
+        const bubble =
+          node.querySelector('[data-testid="user-prompt-bubble"], .user-query-bubble-with-background, div.query-content') ||
+          node;
+        const br = bubble.getBoundingClientRect();
+        if (br && br.width > 0 && br.right > 0 && colRect.right - br.right < minGutter) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   function syncSidebarRightOffset(root) {
     const el = root || document.getElementById(ROOT_ID);
     if (!el) return;
-    if (getRouteMode() !== "nav-only") {
+    const routeMode = getRouteMode();
+    if (routeMode === "hidden") {
       el.style.setProperty("--chrono-panel-offset", "0px");
+      el.classList.remove(NARROW_HIDDEN_CLASS);
       if (transcriptResizeObserver) {
         try { transcriptResizeObserver.disconnect(); } catch (_) {}
         observedTranscriptEl = null;
       }
       return;
     }
-    const col = document.querySelector(AGENT_TRANSCRIPT_SELECTOR);
+    const col =
+      routeMode === "nav-only"
+        ? document.querySelector(AGENT_TRANSCRIPT_SELECTOR)
+        : document.querySelector(CHAT_COLUMN_SELECTOR);
     if (col && col !== observedTranscriptEl && typeof ResizeObserver === "function") {
       try {
         if (!transcriptResizeObserver) {
@@ -1412,9 +1442,15 @@
         observedTranscriptEl = col;
       } catch (_) {}
     }
-    const rightEdge = getAgentRightEdge();
-    const offset = Math.max(0, Math.round(window.innerWidth - rightEdge));
-    el.style.setProperty("--chrono-panel-offset", `${offset}px`);
+    const colRect = col && typeof col.getBoundingClientRect === "function" ? col.getBoundingClientRect() : null;
+    if (routeMode === "nav-only") {
+      const rightEdge = colRect && colRect.width > 0 && colRect.right > 0 ? colRect.right : window.innerWidth;
+      const offset = Math.max(0, Math.round(window.innerWidth - rightEdge));
+      el.style.setProperty("--chrono-panel-offset", `${offset}px`);
+    } else {
+      el.style.setProperty("--chrono-panel-offset", "0px");
+    }
+    el.classList.toggle(NARROW_HIDDEN_CLASS, isChatColumnTooNarrow(colRect, routeMode));
   }
 
   function bindNativeEdgeYield() {

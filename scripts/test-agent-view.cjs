@@ -510,18 +510,22 @@ test('Agent Activity split panel shifts sidebar left via --chrono-panel-offset a
   const sidebar = doc.getElementById('mate-sidebar');
 
   const transcriptCol = new FakeElement('div', { 'data-testid': 'chat-split-transcript-column' });
-  transcriptCol._rects = [{ top: 0, bottom: 829, height: 829, width: 834, right: 1122 }];
+  transcriptCol._rects = [{ top: 0, bottom: 829, height: 829, width: 920, right: 1122 }];
   doc.body.appendChild(transcriptCol);
   env.triggerMutation(transcriptCol);
   assert.equal(sidebar.style.getPropertyValue('--chrono-panel-offset'), '0px');
+  assert.ok(!sidebar.classList.contains('chrono-nav-narrow-hidden'));
 
-  // Activity panel opens on the right (416px wide), shrinking transcriptCol.right to 706.
+  // Activity panel opens on the right (416px wide), shrinking transcriptCol to 418px (right: 706).
+  // Sidebar shifts left AND fades out because the narrowed chat column lacks right-gutter room.
   transcriptCol._rects = [{ top: 0, bottom: 829, height: 829, width: 418, right: 706 }];
   env.triggerMutation(transcriptCol);
   assert.equal(sidebar.style.getPropertyValue('--chrono-panel-offset'), '416px');
+  assert.ok(sidebar.classList.contains('chrono-nav-narrow-hidden'));
 
-  // Activity panel closes, transcriptCol returns to right: 1122.
-  transcriptCol._rects = [{ top: 0, bottom: 829, height: 829, width: 834, right: 1122 }];
+  // Activity panel closes, transcriptCol returns to width: 920, right: 1122.
+  transcriptCol._rects = [{ top: 0, bottom: 829, height: 829, width: 920, right: 1122 }];
   env.triggerMutation(transcriptCol);
   assert.equal(sidebar.style.getPropertyValue('--chrono-panel-offset'), '0px');
+  assert.ok(!sidebar.classList.contains('chrono-nav-narrow-hidden'));
 });

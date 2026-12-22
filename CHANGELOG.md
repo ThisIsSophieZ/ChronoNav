@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 2026-12-22 — Narrow-column auto-hide and softer hover shadows
+
+- Automatically fade out `#mate-sidebar` (`chrono-nav-narrow-hidden`) when the active chat column or right gutter is too narrow for the idle dot rail to sit clear of right-aligned user bubbles (e.g. when the Agent Activity split panel squeezes the transcript column), and restore it when space returns.
+- Rebalanced horizontal padding between `.mate-list-container` (`8px`) and `.chrono-nav-toc-list` (`10px`, keeping `--gutter: 18px` unchanged) and softened `.chrono-nav-toc-btn:hover` elevation shadows so they no longer get hard-clipped on the left/right scroll boundaries.
+
 ### 2026-12-22 — Material 3 corner-radius polish
 
 - Refined `sidebar.css` corner radii to match Gemini's Material 3 surfaces: `24px` outer glass container, `14px` concentric item highlights, `20px` first-run notice, and `9999px` pill action buttons.
