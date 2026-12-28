@@ -1,6 +1,6 @@
 {
   "appDesc": {
-    "message": "可选为 Gemini 提示词附加本地时间（默认关闭），并提供右侧对话时间线导航。",
+    "message": "用互动时间线浏览 Gemini 长对话，直接在时间线上显示原生时间戳。",
     "description": "扩展在 Chrome 网上应用店与扩展页显示的描述。"
   },
   "sidebarLabel": {
@@ -47,19 +47,19 @@
     }
   },
   "injectionOn": {
-    "message": "时间上下文：开",
-    "description": "侧栏时间上下文状态控件在开启时的文案。"
+    "message": "时间戳：开",
+    "description": "侧栏时间戳状态控件在开启时的文案。"
   },
   "injectionOff": {
-    "message": "时间上下文：关",
-    "description": "侧栏时间上下文状态控件在关闭时的文案。"
+    "message": "时间戳：关",
+    "description": "侧栏时间戳状态控件在关闭时的文案。"
   },
   "injectionOnHint": {
-    "message": "已开启：发送时会把本地时间随请求一同发给 Google。点击关闭。",
+    "message": "已开启：在时间线上显示每轮对话的本地时间。点击关闭。",
     "description": "开启时的悬停提示。"
   },
   "injectionOffHint": {
-    "message": "已关闭：不会修改你的 Gemini 请求。点击开启。",
+    "message": "已关闭：时间线上不显示对话时间。点击开启。",
     "description": "关闭时的悬停提示。"
   },
   "popupTitle": {
@@ -67,19 +67,19 @@
     "description": "扩展弹窗标题。"
   },
   "popupEnableLabel": {
-    "message": "时间上下文",
-    "description": "弹窗中时间上下文开关的标题。"
+    "message": "显示时间戳",
+    "description": "弹窗中时间戳开关的标题。"
   },
   "popupEnableDesc": {
-    "message": "在你发送给 Gemini 的提示词中加入本地日期、时间与 UTC 偏移量（如 [System Time: 2026-06-18 21:34 +08:00]），帮助 Gemini 更好地理解时序。该信息会随你的 Gemini 请求一同发送给 Google，默认关闭。",
-    "description": "弹窗中时间上下文开关的说明。"
+    "message": "在右侧时间线上显示每轮对话的本地发送时间，方便回溯长对话脉络。默认关闭。",
+    "description": "弹窗中时间戳开关的说明。"
   },
   "popupPrecisionLabel": {
     "message": "时间精度",
     "description": "弹窗中精度选项的标题。"
   },
   "popupPrecisionDesc": {
-    "message": "分钟级隐私更温和；秒级更利于日志排查。",
+    "message": "切换当天对话的时间显示精度。",
     "description": "弹窗中精度选项的说明。"
   },
   "popupPrecisionMinute": {
@@ -91,19 +91,19 @@
     "description": "秒级精度选项。"
   },
   "popupPrivacyNote": {
-    "message": "仅追加时间与 UTC 偏移量，不含定位、账号或设备信息；除 Gemini 本身外不向任何服务器发送数据。扩展会在页面 UI 中隐藏该前缀以减少视觉干扰；时间戳仍是发送给 Gemini 的提示词上下文的一部分。",
+    "message": "时间戳仅在浏览器本地读取并显示，不会修改你发往 Gemini 的提问内容，也不向任何外部服务器发送数据。",
     "description": "弹窗底部隐私说明。"
   },
   "firstRunTitle": {
-    "message": "赋予 Gemini 时间感知",
+    "message": "在时间线上显示时间戳？",
     "description": "首次运行提示标题。"
   },
   "firstRunBody": {
-    "message": "开启“时间上下文”后，ChronoNav 会在你发往 Gemini 的消息中附加当前本地时间，帮助 Gemini 理解与时间相关的语境。你可以随时点击时钟图标关闭。",
+    "message": "默认关闭。开启后，ChronoNav 会在右侧时间线上显示每轮对话的本地时间，不修改你的提问内容。你可以随时点击时钟图标切换。",
     "description": "首次运行提示正文。"
   },
   "firstRunEnable": {
-    "message": "开启时间上下文",
+    "message": "开启时间显示",
     "description": "首次运行提示的开启按钮。"
   },
   "firstRunDismiss": {

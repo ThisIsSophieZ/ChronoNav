@@ -1,45 +1,31 @@
 # Release Checklist
 
-Use this checklist before making the repository public, submitting to the Chrome Web Store, or announcing ChronoNav.
+Use this checklist before pushing a release to GitHub or submitting to the Chrome Web Store.
 
-## Before making the GitHub repository public
+## Before pushing to GitHub
 
-- [ ] Confirm `README.md` is English-first and links to `README.zh-CN.md`.
-- [ ] Confirm `LICENSE`, `PRIVACY.md`, `CONTRIBUTING.md`, and `SECURITY.md` are present.
+- [ ] Confirm `README.md` is English-first, links to `README.zh-CN.md`, and reflects current behavior.
+- [ ] Confirm `LICENSE`, `PRIVACY.md`, `CONTRIBUTING.md`, `SECURITY.md`, and `CHANGELOG.md` are up to date.
 - [ ] Confirm contact email is `hi@thebrownielab.com`.
-- [ ] Confirm `.gitignore` excludes `dist/` and local-only working logs.
+- [ ] Confirm `.gitignore` excludes `dist/` and local-only working logs, and stage only intended release files (avoid committing untracked local drafts).
 - [ ] Confirm no secrets, API keys, personal tokens, or private notes are committed.
-- [ ] Confirm GitHub repository description is concise and English.
-
-Suggested repository description:
-
-```text
-A clean timeline navigator and optional time-context helper for long Gemini conversations.
-```
-
-Suggested topics:
-
-```text
-chrome-extension, gemini, productivity, timeline, privacy-first, mv3
-```
 
 ## Before Chrome Web Store submission
 
+- [ ] Run syntax checks and unit/stress tests:
+  - `node --check content.js`
+  - `node --check inject.js`
+  - `node --test scripts/test-p0-label.cjs scripts/test-process-session.cjs scripts/test-agent-view.cjs`
 - [ ] Run `powershell -ExecutionPolicy Bypass -File .\scripts\package.ps1`.
-- [ ] Confirm the ZIP has `manifest.json` at the root.
-- [ ] Confirm `version` in `manifest.json` matches the release.
-- [ ] Confirm Time Context is off by default.
+- [ ] Confirm the ZIP (`dist/chrononav-timeline-for-gemini-v<version>.zip`) has `manifest.json` at the root.
+- [ ] Confirm `version` in `manifest.json` matches the release (`1.1.1`).
+- [ ] Confirm Show timestamps is off by default.
 - [ ] Confirm the extension only requests `storage` and `https://gemini.google.com/*`.
-- [ ] Confirm `docs/store-listing.md` matches the dashboard copy.
-- [ ] Replace any unqualified "no external servers" claim in the live listing with the precise opt-in Gemini request disclosure in `docs/store-listing.md`.
-- [ ] Confirm screenshots are 1280×800 or 640×400 and show actual product behavior.
-- [ ] Confirm the privacy policy URL points to the public repository.
-- [ ] Confirm the linked public `PRIVACY.md` contains the v1.0.1 disclosure and updated date.
+- [ ] Push updated `PRIVACY.md` to GitHub first so the live privacy policy URL reflects the latest date and read-only disclosure before reviewers open it.
+- [ ] Update Chrome Web Store Developer Dashboard copy using `docs/store-listing.md` (and remove any outdated screenshot that depicts prompt-injected `[System Time: ...]`).
 - [ ] Confirm Chrome Web Store contact email is verified: `hi@thebrownielab.com`.
 
 ## After Chrome Web Store approval
 
-- [ ] Add the Chrome Web Store link to `README.md`.
-- [ ] Create a GitHub release for the submitted version.
-- [ ] Announce gradually: personal network first, then Reddit / Hacker News / Product Hunt if early feedback is healthy.
-- [ ] Track issues manually through GitHub Issues; do not add analytics just for launch measurement.
+- [ ] Create a GitHub release tag (e.g. `v1.1.1`) matching the approved store build.
+- [ ] Track feedback through GitHub Issues; keep zero analytics and zero telemetry.

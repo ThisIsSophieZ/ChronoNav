@@ -244,6 +244,7 @@ function createDomEnv(initialHref = 'https://gemini.google.com/app/conv-1') {
   const html = new FakeElement('html');
   const body = new FakeElement('body');
   html.appendChild(body);
+  const docListeners = new Map();
   const doc = {
     readyState: 'complete',
     documentElement: html,
@@ -254,8 +255,15 @@ function createDomEnv(initialHref = 'https://gemini.google.com/app/conv-1') {
     getElementById: (id) => html.querySelector(`#${id}`),
     querySelector: (s) => html.querySelector(s),
     querySelectorAll: (s) => html.querySelectorAll(s),
-    addEventListener: () => {},
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(fn);
+    },
+    dispatchEvent(evt) {
+      for (const fn of (docListeners.get(typeOf(evt)) || [])) fn(evt);
+    },
   };
+  function typeOf(evt) { return evt && evt.type ? evt.type : ''; }
 
   const observers = [];
   class FakeMutationObserver {
@@ -288,15 +296,29 @@ function createDomEnv(initialHref = 'https://gemini.google.com/app/conv-1') {
     matchMedia: () => ({ matches: true, addEventListener() {} }),
   };
 
+  const storageData = {
+    timeInjectionEnabled: false,
+    timePrecision: 'minute',
+    firstRunNoticeDismissed: true,
+  };
+  const storageListeners = [];
+  class FakeCustomEvent {
+    constructor(type, opts = {}) {
+      this.type = type;
+      this.detail = opts.detail;
+    }
+  }
+
   const ctx = {
     window: win,
     document: doc,
     location: locationObj,
+    URL,
     HTMLElement: FakeElement,
     Element: FakeElement,
     Node: { ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_POSITION_PRECEDING: 2, DOCUMENT_POSITION_FOLLOWING: 4 },
     MutationObserver: FakeMutationObserver,
-    CustomEvent: class CustomEvent { constructor(type, opts = {}) { this.type = type; this.detail = opts.detail; } },
+    CustomEvent: FakeCustomEvent,
     getComputedStyle: (el) => ({ overflowY: el._overflowY || 'visible', backgroundColor: 'rgb(19, 19, 20)' }),
     requestAnimationFrame: (fn) => { rafQueue.push(fn); return rafQueue.length; },
     setTimeout: () => 1,
@@ -306,8 +328,20 @@ function createDomEnv(initialHref = 'https://gemini.google.com/app/conv-1') {
       runtime: { getURL: (p) => `chrome-extension://id/${p}` },
       i18n: { getMessage: (k) => k },
       storage: {
-        local: { get: (_, cb) => cb({ timeInjectionEnabled: false, firstRunNoticeDismissed: true }), set: () => {} },
-        onChanged: { addListener: () => {} },
+        local: {
+          get: (_, cb) => cb({ ...storageData }),
+          set: (patch) => {
+            const changes = {};
+            for (const [k, v] of Object.entries(patch)) {
+              changes[k] = { oldValue: storageData[k], newValue: v };
+              storageData[k] = v;
+            }
+            for (const fn of storageListeners) fn(changes, 'local');
+          },
+        },
+        onChanged: {
+          addListener: (fn) => { storageListeners.push(fn); },
+        },
       },
     },
     console: { info() {}, warn() {}, error() {} },
@@ -325,7 +359,10 @@ function createDomEnv(initialHref = 'https://gemini.google.com/app/conv-1') {
 
   return {
     FakeElement,
+    FakeCustomEvent,
+    win,
     doc,
+    ctx,
     locationObj,
     observers,
     intervals,
@@ -528,4 +565,251 @@ test('Agent Activity split panel shifts sidebar left via --chrono-panel-offset a
   env.triggerMutation(transcriptCol);
   assert.equal(sidebar.style.getPropertyValue('--chrono-panel-offset'), '0px');
   assert.ok(!sidebar.classList.contains('chrono-nav-narrow-hidden'));
+});
+
+test('Native hNvQHb turn timestamps bind via conversation-container[id], toggle with clock icon, and switch minute/second precision live', () => {
+  const env = createDomEnv('https://gemini.google.com/app/5a6dd0c24905a402');
+  const { FakeElement, FakeCustomEvent, win, doc, ctx } = env;
+  const sidebar = doc.getElementById('mate-sidebar');
+  const clockBtn = doc.getElementById('chrono-nav-inject-toggle');
+
+  const chatWindow = new FakeElement('chat-window');
+  const conv1 = new FakeElement('div', { class: 'conversation-container', id: 'fdd549fca8fdb8b3' });
+  const uq1 = new FakeElement('user-query');
+  const qc1 = new FakeElement('div', { class: 'query-content' });
+  qc1.appendChild(new FakeElement('p', { class: 'query-text-line' }, 'Earlier turn from 2025'));
+  uq1.appendChild(qc1);
+  conv1.appendChild(uq1);
+
+  const conv2 = new FakeElement('div', { class: 'conversation-container', id: 'd03dcb677602a99a' });
+  const uq2 = new FakeElement('user-query');
+  const qc2 = new FakeElement('div', { class: 'query-content' });
+  qc2.appendChild(new FakeElement('p', { class: 'query-text-line' }, 'Today turn'));
+  uq2.appendChild(qc2);
+  conv2.appendChild(uq2);
+
+  chatWindow.appendChild(conv1);
+  chatWindow.appendChild(conv2);
+  doc.body.appendChild(chatWindow);
+  env.triggerMutation(chatWindow);
+
+  // Clock defaults to OFF -> sidebar carries time-context-off
+  assert.ok(sidebar.classList.contains('time-context-off'));
+
+  // Build deterministic timestamps relative to local clock
+  const now = new Date();
+  const todayFixed = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 14, 5, 39).getTime();
+  const crossYearFixed = new Date(2025, 4, 9, 10, 20, 0).getTime();
+
+  // hNvQHb arrives while clock icon is still OFF
+  win.dispatchEvent(new FakeCustomEvent('chrono-nav-turn-times', {
+    detail: {
+      turns: [
+        { turnId: 'r_fdd549fca8fdb8b3', convId: '5a6dd0c24905a402', epochMs: crossYearFixed },
+        { turnId: 'd03dcb677602a99a', convId: '5a6dd0c24905a402', epochMs: todayFixed },
+      ],
+    },
+  }));
+  env.flushRaf();
+
+  let items = doc.querySelectorAll('#chrono-nav-toc-list li.toc-item');
+  assert.equal(items.length, 2);
+  assert.equal(items[0].querySelector('.chrono-nav-toc-time').textContent, '2025-05-09');
+  assert.equal(items[1].querySelector('.chrono-nav-toc-time').textContent, '14:05');
+  assert.ok(!items[1].querySelector('.chrono-nav-toc-time').classList.contains('chrono-nav-toc-time--hidden'));
+  // Still hidden via #mate-sidebar.time-context-off while toggle is OFF
+  assert.ok(sidebar.classList.contains('time-context-off'));
+
+  // User clicks clock icon ON -> times immediately become visible (time-context-off removed)
+  clockBtn.dispatchEvent({ type: 'click', preventDefault() {}, stopPropagation() {} });
+  assert.ok(!sidebar.classList.contains('time-context-off'));
+  assert.ok(clockBtn.classList.contains('is-on'));
+
+  // User switches precision to 'second' in popup -> today's item updates live to HH:mm:ss
+  ctx.chrome.storage.local.set({ timePrecision: 'second' });
+  env.flushRaf();
+  items = doc.querySelectorAll('#chrono-nav-toc-list li.toc-item');
+  assert.equal(items[0].querySelector('.chrono-nav-toc-time').textContent, '2025-05-09');
+  assert.equal(items[1].querySelector('.chrono-nav-toc-time').textContent, '14:05:39');
+
+  // User clicks clock icon OFF -> times hide again
+  clockBtn.dispatchEvent({ type: 'click', preventDefault() {}, stopPropagation() {} });
+  assert.ok(sidebar.classList.contains('time-context-off'));
+  assert.ok(clockBtn.classList.contains('is-off'));
+});
+
+test('New-chat send on /app preserves captured send time across /app -> /app/<convId> URL handoff even when sent while clock is off', () => {
+  const env = createDomEnv('https://gemini.google.com/app');
+  const { FakeElement, doc, locationObj, intervals } = env;
+  const sidebar = doc.getElementById('mate-sidebar');
+  const clockBtn = doc.getElementById('chrono-nav-inject-toggle');
+
+  const chatWindow = new FakeElement('chat-window');
+  const richTextarea = new FakeElement('rich-textarea');
+  const editor = new FakeElement('div', { contenteditable: 'true' }, 'First prompt in brand new chat');
+  richTextarea.appendChild(editor);
+  doc.body.appendChild(richTextarea);
+  doc.body.appendChild(chatWindow);
+  doc.activeElement = editor;
+  env.flushRaf();
+
+  // User hits Enter while clock is OFF
+  doc.dispatchEvent({ type: 'keydown', key: 'Enter', shiftKey: false, target: editor });
+
+  // Gemini pushes /app/<newConvId> and renders the first user-query bubble
+  locationObj.href = 'https://gemini.google.com/app/newconv987';
+  const conv = new FakeElement('div', { class: 'conversation-container', id: '1122334455667788' });
+  const uq = new FakeElement('user-query');
+  const qc = new FakeElement('div', { class: 'query-content' });
+  qc.appendChild(new FakeElement('p', { class: 'query-text-line' }, 'First prompt in brand new chat'));
+  uq.appendChild(qc);
+  conv.appendChild(uq);
+  chatWindow.appendChild(conv);
+
+  intervals.forEach((fn) => fn());
+  env.triggerMutation(chatWindow);
+
+  const items = doc.querySelectorAll('#chrono-nav-toc-list li.toc-item');
+  assert.equal(items.length, 1);
+  const timeEl = items[0].querySelector('.chrono-nav-toc-time');
+  assert.match(timeEl.textContent, /^\d{2}:\d{2}$/);
+  assert.ok(!timeEl.classList.contains('chrono-nav-toc-time--hidden'));
+
+  // Turning clock icon ON reveals that timestamp without needing any refresh
+  clockBtn.dispatchEvent({ type: 'click', preventDefault() {}, stopPropagation() {} });
+  assert.ok(!sidebar.classList.contains('time-context-off'));
+});
+
+test('Locale message catalogs parse cleanly and have identical keys across en and zh_CN', () => {
+  const en = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '_locales', 'en', 'messages.json'), 'utf8'));
+  const zh = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '_locales', 'zh_CN', 'messages.json'), 'utf8'));
+  assert.deepEqual(Object.keys(en).sort(), Object.keys(zh).sort());
+  assert.equal(zh.popupEnableLabel.message, '显示时间戳');
+  assert.equal(en.popupEnableLabel.message, 'Show timestamps');
+});
+
+test('End-to-end inject.js + content.js integration against real captured Gemini SPA & reload payloads', () => {
+  const injectSource = fs.readFileSync(path.join(__dirname, '..', 'inject.js'), 'utf8');
+  const env = createDomEnv('https://gemini.google.com/app/7fd20f9c6b1648f1');
+  const { FakeElement, win, doc, ctx, locationObj, intervals } = env;
+
+  // Wire actual unmodified inject.js into the exact same window as content.js!
+  class LiveXHR {
+    constructor() {
+      this._listeners = new Map();
+      this.responseType = '';
+      this.responseText = '';
+    }
+    addEventListener(type, fn) {
+      if (!this._listeners.has(type)) this._listeners.set(type, []);
+      this._listeners.get(type).push(fn);
+    }
+    open(method, url) { this.method = method; this.url = url; }
+    send(body) {
+      this.sentBody = body;
+      if (this._mockResponseText != null) {
+        this.responseText = this._mockResponseText;
+        for (const fn of (this._listeners.get('load') || [])) fn.call(this);
+      }
+    }
+  }
+  win.fetch = () => Promise.resolve({});
+  vm.runInNewContext(injectSource, {
+    window: win,
+    document: { readyState: 'complete', scripts: [], addEventListener() {} },
+    XMLHttpRequest: LiveXHR,
+    CustomEvent: env.FakeCustomEvent,
+    URL,
+    URLSearchParams,
+    Promise,
+    WeakSet,
+    Map,
+  });
+
+  const sidebar = doc.getElementById('mate-sidebar');
+  const clockBtn = doc.getElementById('chrono-nav-inject-toggle');
+  const chatWindow = new FakeElement('chat-window');
+  doc.body.appendChild(chatWindow);
+
+  // Helper to mount a real Luminous <div class="conversation-container" id="..."><user-query>...
+  function mountLuminousTurn(turnId, lines) {
+    const conv = new FakeElement('div', { class: 'conversation-container', id: turnId });
+    const uq = new FakeElement('user-query');
+    const qc = new FakeElement('div', { class: 'query-content' });
+    const qt = new FakeElement('div', { class: 'query-text gds-body-l' });
+    for (const line of lines) {
+      const p = new FakeElement('p', { class: 'query-text-line ng-star-inserted' });
+      p.appendChild(new FakeElement('span', { class: 'ng-star-inserted' }, line));
+      qt.appendChild(p);
+    }
+    qc.appendChild(qt);
+    uq.appendChild(qc);
+    conv.appendChild(uq);
+    chatWindow.appendChild(conv);
+    return { conv, uq, qt };
+  }
+
+  function fireHnvXhr(convId, turnTuples) {
+    const turns = turnTuples.map(([tid, prompt, sec, nanos]) => [
+      ['c_' + convId, 'r_' + tid],
+      ['c_' + convId, 'r_prev', 'rc_prev'],
+      [[prompt, null, null, null, [[]]], 2, null, 1],
+      [[['rc_1', ['OK']]], null, null, 'rc_1'],
+      [sec, nanos],
+    ]);
+    const frame = JSON.stringify([['wrb.fr', 'hNvQHb', JSON.stringify([turns]), null, null, null, 'generic']]);
+    const xhr = new LiveXHR();
+    xhr._mockResponseText = ")]}'\n\n" + frame.length + '\n' + frame + '\n';
+    xhr.open('POST', `/_/BardChatUi/data/batchexecute?rpcids=hNvQHb&source-path=%2Fapp%2F${convId}`);
+    xhr.send('f.req=untouched');
+    assert.equal(xhr.sentBody, 'f.req=untouched');
+  }
+
+  // 1. Real Flow 1: Older Dec 25 historical conversation (c_7fd20f9c6b1648f1, r_4d6e1d354c161a48, [1798184020, 87756000])
+  mountLuminousTurn('4d6e1d354c161a48', ['Historical Dec 25 prompt']);
+  fireHnvXhr('7fd20f9c6b1648f1', [['4d6e1d354c161a48', 'Historical Dec 25 prompt', 1798184020, 87756000]]);
+  env.triggerMutation(chatWindow);
+
+  let items = doc.querySelectorAll('#chrono-nav-toc-list li.toc-item');
+  assert.equal(items.length, 1);
+  assert.equal(items[0].querySelector('.chrono-nav-toc-time').textContent, '12-25');
+  assert.ok(sidebar.classList.contains('time-context-off')); // default clock OFF
+
+  // Turn clock ON -> 12-25 visible
+  clockBtn.dispatchEvent({ type: 'click', preventDefault() {}, stopPropagation() {} });
+  assert.ok(!sidebar.classList.contains('time-context-off'));
+
+  // 2. Real Flow 2: SPA switch to newly created clean conversation (today's dynamic timestamp so test never breaks after midnight)
+  chatWindow.children.slice().forEach((c) => c.remove());
+  locationObj.href = 'https://gemini.google.com/app/98965d046d652364';
+  intervals.forEach((fn) => fn());
+  const nowSec = Math.floor(Date.now() / 1000);
+  mountLuminousTurn('a80b5e04e57aebe9', ['测试原生时间戳读取，请只回复“OK”']);
+  fireHnvXhr('98965d046d652364', [['a80b5e04e57aebe9', '测试原生时间戳读取，请只回复“OK”', nowSec, 841345000]]);
+  env.triggerMutation(chatWindow);
+
+  items = doc.querySelectorAll('#chrono-nav-toc-list li.toc-item');
+  assert.equal(items.length, 1);
+  assert.equal(items[0].querySelector('.chrono-nav-toc-label').textContent, '测试原生时间戳读取，请只回复“OK”');
+  const d2 = new Date(Math.round(nowSec * 1000 + 841.345));
+  const expectedMin = `${String(d2.getHours()).padStart(2, '0')}:${String(d2.getMinutes()).padStart(2, '0')}`;
+  const expectedSec = `${expectedMin}:${String(d2.getSeconds()).padStart(2, '0')}`;
+  assert.equal(items[0].querySelector('.chrono-nav-toc-time').textContent, expectedMin);
+
+  // Switch precision to 'second' -> 22:34:24 / 22:34:23
+  ctx.chrome.storage.local.set({ timePrecision: 'second' });
+  env.flushRaf();
+  items = doc.querySelectorAll('#chrono-nav-toc-list li.toc-item');
+  assert.equal(items[0].querySelector('.chrono-nav-toc-time').textContent, expectedSec);
+
+  // 3. SPA switch BACK to Dec 25 chat WITHOUT re-firing hNvQHb (Angular in-memory cache!) -> still remembers 12-25!
+  chatWindow.children.slice().forEach((c) => c.remove());
+  locationObj.href = 'https://gemini.google.com/app/7fd20f9c6b1648f1';
+  intervals.forEach((fn) => fn());
+  mountLuminousTurn('4d6e1d354c161a48', ['Historical Dec 25 prompt']);
+  env.triggerMutation(chatWindow);
+
+  items = doc.querySelectorAll('#chrono-nav-toc-list li.toc-item');
+  assert.equal(items.length, 1);
+  assert.equal(items[0].querySelector('.chrono-nav-toc-time').textContent, '12-25');
 });

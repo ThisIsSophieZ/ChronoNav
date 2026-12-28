@@ -1,7 +1,7 @@
 # Privacy Policy / 隐私政策
 
 **Extension / 扩展名称:** ChronoNav - Timeline for Gemini
-**Last updated / 最后更新:** 2026-10-29
+**Last updated / 最后更新:** 2026-12-28
 
 [English](#english) · [简体中文](#简体中文)
 
@@ -17,65 +17,64 @@ does with your data.
 ### Summary
 
 The developer does **not** collect, store, sell, or receive any of your personal
-data. There are no analytics, no tracking, and no advertising components. The
-extension's processing happens locally in your browser, except for the timestamp
-that — **only when you turn the feature on** — is added locally before your prompt
-is sent to Gemini.
+data. There are no analytics, no tracking, and no advertising components. All
+processing happens **100% locally in your browser**. Starting in v1.1.1, ChronoNav
+is strictly read-only with respect to your Gemini requests: it **never** modifies
+the prompts you send to Gemini.
 
-Time context is **off by default**. Nothing is added to your prompts until you
-explicitly enable it from the extension popup or the in-page sidebar switch.
+Timestamp display is **off by default** and can be toggled on or off anytime
+from the extension popup or the in-page sidebar clock button.
 
 ### What the extension does locally
 
 To provide its features, the extension performs the following entirely on your own
-device, within the normal Gemini request flow:
+device:
 
-- **System time anchor (opt-in).** When the feature is enabled and you send a message
-  to Gemini, the extension prepends a local system timestamp with a numeric UTC offset
-  only — for example `[System Time: 2026-06-18 21:34 +08:00]` (minute precision) or
-  `[System Time: 2026-06-18 21:34:12 +08:00]` (second precision) — in front of your
-  prompt before it is sent to **Google's Gemini service**. No IANA time zone, city, location, account, or device
-  information is included. This data travels only with that request to Google and is
-  never sent to any other destination. The timestamp is generated on your device from
-  your local clock. **Note:** the extension keeps this prefix hidden in the page UI
-  to reduce visual clutter. The timestamp remains part of the prompt context sent to
-  Gemini and may be stored by Google as part of your conversation history.
 - **Conversation outline.** The extension reads the text of user messages currently
-  loaded in the page DOM, solely to render the navigation outline on the right side
-  of the page. This text is not stored or transmitted anywhere.
-- **Local preferences.** The extension stores interface and feature preferences (such
-  as whether the outline is collapsed, whether time context is on, and the chosen
-  precision) using browser-provided local storage mechanisms. These stay on your
-  device and are never transmitted.
+  loaded in the page DOM solely to render the clickable navigation timeline on the
+  right side of the page (and hides legacy `[System Time: ...]` prefixes in older
+  conversations created with v1.0–v1.1.0 to keep your desktop view clean). Message
+  text is never stored externally or transmitted anywhere.
+- **Native message timestamps (opt-in display).** The extension passively reads
+  per-turn creation timestamps already returned by Gemini's own conversation-loading
+  responses in the page (along with the local send moment for newly sent messages
+  before a page reload) and formats them in your browser's local time zone. When
+  the clock toggle is off, timestamps remain hidden in the UI; when turned on, they
+  are displayed locally inside the timeline sidebar. Outgoing Gemini requests and
+  prompts are never modified.
+- **Local preferences.** The extension stores interface and feature preferences
+  (whether the outline is collapsed, whether time display is on, and minute/second
+  display precision) using browser-provided local storage (`chrome.storage.local` /
+  `localStorage`). These stay on your device and are never transmitted.
 
 ### Data collection
 
 The extension collects **no** personally identifiable information, no browsing
-history, no message content collected by the developer, no credentials, and no
-usage analytics.
+history, no message content collected by the developer, no location data, no
+credentials, and no usage analytics.
 
 ### Data sharing
 
-The extension sends **no** data to the developer or to any analytics service. It
-does not initiate a separate network request for this feature. When time context is
-on, the timestamp travels inside the normal Gemini request initiated by the user
-to Google's Gemini service, which may use Google-operated backend hosts.
+The extension sends **no** data to the developer, to any analytics service, or to
+any external server, and initiates no network requests of its own.
 
 ### Permissions
 
 - **Host access to `https://gemini.google.com/*`** is used only to run the extension
-  on the Gemini web app: to read the page DOM for the outline and to append the local
-  timestamp to outgoing Gemini requests. The extension does not run on any other site.
-- **`storage`** is used only to save your local feature preferences (time context
-  on/off, precision) so they persist and stay in sync between the popup and the page.
-  It is non-sensitive and stores no personal data.
+  on the Gemini web app: to read loaded conversation DOM and Gemini's in-page turn
+  timestamp metadata locally in order to render the timeline and optional message
+  timestamps. The extension does not run on any other site.
+- **`storage`** is used only to save your local feature preferences (time display
+  on/off, minute/second precision) so they persist and stay in sync between the
+  popup and the page. It is non-sensitive and stores no personal data.
 - The extension does **not** request `tabs`, `cookies`, sync `storage`, or any other
   sensitive or broad permissions.
 
 ### Remote code
 
-The extension contains no remote code. All scripts (`content.js`, `inject.js`) ship
-inside the extension package and are not fetched from any server at runtime.
+The extension contains no remote code. All scripts (`content.js`, `inject.js`,
+`popup.js`) ship inside the extension package and are never fetched from any server
+at runtime.
 
 ### Changes to this policy
 
@@ -101,53 +100,48 @@ ChronoNav（“本扩展”）是面向 Gemini 网页版（`https://gemini.googl
 ### 概述
 
 开发者**不会**收集、存储、出售或接收你的个人数据。本扩展不包含任何分析、追踪或
-广告组件。本扩展的处理均在你的浏览器本地完成；唯一的例外是：**仅当你主动开启该功能后**，
-时间戳会在你的提示词发送给 Gemini 之前于本地加入。
+广告组件。所有处理均在你的浏览器**纯本地**完成。自 v1.1.1 起，本扩展对发往 Gemini
+的网络请求完全只读，**绝不修改**你发送给 Gemini 的任何提示词。
 
-时间上下文**默认关闭**。在你通过扩展弹窗或页面内侧栏开关明确开启之前，本扩展不会向
-你的提示词追加任何内容。
+时间戳显示**默认关闭**，你可以随时通过扩展弹窗或页面侧栏顶部的时钟图标开启或关闭。
 
 ### 本扩展在本地所做的事
 
-为实现功能，本扩展会在你的设备本地、在正常的 Gemini 请求流程内进行以下处理：
+为实现功能，本扩展仅在你的设备本地完成以下处理：
 
-- **系统时间锚点（需手动开启）。** 当该功能开启且你向 Gemini 发送消息时，本扩展会在提示词
-  发送至 **Google 的 Gemini 服务**之前，于本地追加一段仅带数字 UTC 偏移量的本地系统时间，
-  例如 `[System Time: 2026-06-18 21:34 +08:00]`（分钟精度）或
-  `[System Time: 2026-06-18 21:34:12 +08:00]`（秒精度）。其中**不含** IANA 时区、
-  城市、定位、账号或设备信息。该数据仅随这条发往 Google 的请求一同发出，不会被发送到
-  任何其他目的地。时间由你设备的本地时钟生成。**注意：** 本扩展会在页面 UI 中隐藏该前缀
-  以减少视觉干扰；该时间戳仍是发送给 Gemini 的提示词上下文的一部分，并可能作为对话历史的
-  一部分被 Google 保存。
 - **对话大纲。** 本扩展读取页面 DOM 中当前已加载的用户消息文本，仅用于在页面右侧渲染
-  导航大纲。该文本不会被存储或传输到任何地方。
-- **本地偏好。** 本扩展使用浏览器提供的本地存储机制记住界面与功能偏好（例如大纲是否折叠、
-  时间上下文是否开启、所选精度）。这些数据保存在你的设备本地，绝不外传。
+  可点击跳转的导航大纲（并对 v1.0–v1.1.0 旧版历史对话中可能残留的 `[System Time: ...]`
+  前缀继续做本地界面隐藏，保持排版整洁）。消息文本绝不会被外传或上传到任何地方。
+- **显示原生时间戳（按需开启）。** 本扩展仅在本地旁路只读解析 Gemini 页面自身加载
+  对话历史时下发的每轮原生创建时间（在尚未刷新的新发轮次上辅以发送瞬间本地时刻占位），并按
+  你浏览器的本地时区格式化。关闭时钟开关时，界面不显示时间；开启后，时间仅在右侧时间线中本地
+  展示，**绝不改写任何发往 Gemini 的请求或提示词**。
+- **本地偏好。** 本扩展使用浏览器提供的本地存储机制（`chrome.storage.local` /
+  `localStorage`）记住界面与功能偏好（大纲折叠状态、时间显示开/关、分钟或秒显示精度）。
+  这些数据仅保存在你的设备本地，绝不外传。
 
 ### 数据收集
 
-本扩展**不收集**任何可识别个人身份的信息、浏览历史、由开发者收集的消息内容、
+本扩展**不收集**任何可识别个人身份的信息、浏览历史、由开发者收集的消息内容、地理位置、
 账号凭据或使用分析数据。
 
 ### 数据共享
 
-本扩展**不会把数据发送给开发者或任何分析服务**，也不会为此功能另行发起网络请求。
-开启时间上下文后，时间戳会随用户主动发起的正常 Gemini 请求发送至 Google 的 Gemini
-服务；该服务可能使用由 Google 运营的后端域名。
+本扩展**不会把任何数据发送给开发者、分析服务或任何外部服务器**，也不会自行发起任何网络请求。
 
 ### 权限说明
 
 - **`https://gemini.google.com/*` 的站点访问权限**仅用于在 Gemini 网页版上运行本扩展：
-  读取页面 DOM 以生成大纲，并向发往 Gemini 的请求追加本地时间。本扩展不会在任何其他
-  网站运行。
-- **`storage` 权限**仅用于保存你的本地功能偏好（时间上下文开/关、精度），使其持久化并在
+  在本地读取当前页面对话 DOM 与页面自身的轮次时间元数据，以渲染对话大纲与按需展示每轮时间。
+  本扩展不会在任何其他网站运行。
+- **`storage` 权限**仅用于保存你的本地功能偏好（时间显示开/关、分/秒精度），使其持久化并在
   弹窗与页面之间保持同步。该权限不敏感，也不存储任何个人数据。
 - 本扩展**不申请** `tabs`、`cookies`、同步 `storage` 或任何其他敏感/宽泛权限。
 
 ### 远程代码
 
-本扩展不包含任何远程代码。所有脚本（`content.js`、`inject.js`）都随扩展包一同发布，
-运行时不会从任何服务器拉取代码。
+本扩展不包含任何远程代码。所有脚本（`content.js`、`inject.js`、`popup.js`）均随扩展包一同
+发布，运行时绝不会从任何服务器拉取代码。
 
 ### 政策变更
 

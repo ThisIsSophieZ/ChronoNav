@@ -9,6 +9,8 @@
   const EVT = "chrono-nav-prompt-sync";
   const SETTINGS_EVT = "chrono-nav-settings";
   const INJECT_READY_EVT = "chrono-nav-inject-ready";
+  const TURN_TIMES_EVT = "chrono-nav-turn-times";
+  const REQUEST_TURN_TIMES_EVT = "chrono-nav-request-turn-times";
   /** chrome.storage.local 键名（跨 popup / content / 主世界共享设置）。 */
   const SK_ENABLED = "timeInjectionEnabled";
   const SK_PRECISION = "timePrecision";
@@ -98,8 +100,12 @@
   let lastCapturedPrompt = "";
   let lastCapturedAt = 0;
 
-  /** 仅当 DOM 中未回显时间戳时，用发送瞬间记录的 HH:mm 与「最新一条」对齐 */
+  /** 发送瞬间记录的本地 epochMs 快照，用于在刷新触发 hNvQHb 前即时显示当前轮次时间 */
   const pendingPromptTimes = [];
+  const PENDING_TTL_MS = 60000;
+  /** 主世界解析 hNvQHb 传回的原生每轮时间戳：turnId（去 r_ 前缀）→ epochMs（跨 SPA 会话保留） */
+  const nativeTurnTimes = new Map();
+  const NATIVE_TURN_TIMES_MAX = 2000;
   const nodeMetaMap = new WeakMap();
   /**
    * 持久化的时间/颜色缓存，key = `${index}\u0000${归一化正文}`。
@@ -112,9 +118,7 @@
   let prevUserNodeCount = 0;
 
   /**
-   * 容忍方括号内任意内容（日期时间、时区后缀等都可变）。刻意「不」行首锚定：
-   * 刷新后的历史气泡聚合文本开头可能带换行 / UI 文本，锚定会匹配失败导致既不隐藏也不解析时间。
-   * 这里用「任意位置匹配」+ 全局版本，配合 SYSTEM_TIME_ONLY_RE 判定「整段仅为前缀」的块级元素。
+   * 容忍方括号内任意内容（兼容旧版历史中曾注入过 [System Time: ...] 的对话，继续隐藏并解析）。
    */
   const SYSTEM_TIME_FIND_RE = /\[System Time:[^\]]*\]/i;
   const SYSTEM_TIME_FIND_GLOBAL_RE = /\[System Time:[^\]]*\]\s*\n?/gi;
@@ -128,17 +132,43 @@
     }
   }
 
+  function normalizeTurnId(rawId) {
+    if (typeof rawId !== "string") return "";
+    const trimmed = rawId.trim();
+    if (!trimmed) return "";
+    return trimmed.startsWith("r_") ? trimmed.slice(2) : trimmed;
+  }
+
+  function recordNativeTurnTime(rawTurnId, epochMs) {
+    const id = normalizeTurnId(rawTurnId);
+    if (!id || !Number.isFinite(epochMs) || epochMs <= 0) return false;
+    if (nativeTurnTimes.get(id) === epochMs) return false;
+    nativeTurnTimes.set(id, epochMs);
+    if (nativeTurnTimes.size > NATIVE_TURN_TIMES_MAX) {
+      const oldest = nativeTurnTimes.keys().next().value;
+      nativeTurnTimes.delete(oldest);
+    }
+    return true;
+  }
+
+  function requestTurnTimesReplay() {
+    try {
+      window.dispatchEvent(new CustomEvent(REQUEST_TURN_TIMES_EVT));
+    } catch (_) {}
+  }
+
   function injectMainWorld() {
     const src = chrome.runtime.getURL("inject.js");
     const s = document.createElement("script");
     s.src = src;
+    s.async = false;
     s.onload = () => s.remove();
     (document.documentElement || document.head).appendChild(s);
   }
 
-  /** ---------- 注入设置桥接（chrome.storage ⇄ 主世界 inject.js） ---------- */
+  /** ---------- 设置与原生时间戳桥接（chrome.storage / content.js ⇄ 主世界 inject.js） ---------- */
 
-  /** 把当前设置下发给主世界（inject.js 监听 SETTINGS_EVT）。 */
+  /** 把当前设置下发给主世界（兼容保留事件通道）。 */
   function sendSettingsToInject() {
     try {
       window.dispatchEvent(
@@ -168,17 +198,40 @@
     } catch (_) {}
   }
 
-  // 主世界就绪即把当前设置发过去（避免脚本加载先后竞态导致首发请求漏设置）。
+  // 接收主世界解析到的 hNvQHb 原生每轮时间戳；即便当前时钟开关处于关闭态也静默入库，
+  // 用户随时点亮时钟即可立刻浮现全部历史时间，无需刷新页面。
   window.addEventListener(
-    INJECT_READY_EVT,
-    () => {
-      loadSettings(sendSettingsToInject);
+    TURN_TIMES_EVT,
+    (e) => {
+      const turns = e && e.detail && Array.isArray(e.detail.turns) ? e.detail.turns : null;
+      if (!turns || !turns.length) return;
+      let changed = false;
+      for (let i = 0; i < turns.length; i++) {
+        const item = turns[i];
+        if (!item) continue;
+        if (recordNativeTurnTime(item.turnId, item.epochMs)) {
+          changed = true;
+        }
+      }
+      if (changed) {
+        lastTocSignature = "";
+        scheduleToc();
+      }
     },
     true
   );
 
-  // 关键顺序：必须先注册 INJECT_READY_EVT 监听，再注入主世界脚本，
-  // 否则 inject.js 抢先 dispatch ready 时本侧会错过事件（极早期请求会保持 fail-closed）。
+  // 主世界就绪后同步设置并请求重放已捕获的原生时间戳。
+  window.addEventListener(
+    INJECT_READY_EVT,
+    () => {
+      loadSettings(sendSettingsToInject);
+      requestTurnTimesReplay();
+    },
+    true
+  );
+
+  // 关键顺序：必须先注册 TURN_TIMES_EVT / INJECT_READY_EVT 监听，再注入主世界脚本。
   if (document.documentElement) {
     injectMainWorld();
   } else {
@@ -191,23 +244,32 @@
     );
   }
 
-  // 设置在别处（popup / 另一标签页 / 侧栏开关）变更时，实时同步到本页与主世界。
+  // 设置在别处（popup / 另一标签页 / 侧栏开关）变更时，实时同步显隐与分/秒精度格式。
   try {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local") return;
       let touched = false;
+      let precisionChanged = false;
       if (Object.prototype.hasOwnProperty.call(changes, SK_ENABLED)) {
         currentSettings.enabled = changes[SK_ENABLED].newValue === true;
         touched = true;
       }
       if (Object.prototype.hasOwnProperty.call(changes, SK_PRECISION)) {
-        currentSettings.precision =
+        const nextPrecision =
           changes[SK_PRECISION].newValue === "second" ? "second" : "minute";
+        if (nextPrecision !== currentSettings.precision) {
+          currentSettings.precision = nextPrecision;
+          precisionChanged = true;
+        }
         touched = true;
       }
       if (touched) {
         sendSettingsToInject();
         updateInjectStatusUI();
+        if (precisionChanged) {
+          lastTocSignature = "";
+          scheduleToc();
+        }
       }
     });
   } catch (_) {}
@@ -261,16 +323,16 @@
   }
 
   function captureSendTime(text) {
-    // 时间上下文关闭或当前路由不支持时间上下文（如 /agent、非对话页）时不注入，也不在本地缓存发送时刻；
-    // 否则关闭期间发送的消息会留下一个从未发给 Gemini 的时间，重新开启后被 CSS 取消隐藏即“凭空出现”。
-    if (!currentSettings.enabled || getRouteMode() !== "full") return;
+    // 仅在完整对话页（/app、/gem/<id>）记录当次发送时刻；即便当前时钟开关关闭也静默记录，
+    // 这样用户发完消息后再点亮时钟，当轮时间也能与历史原生时间一样立即显示。
+    if (getRouteMode() !== "full") return;
     const normalized = normalizePromptText(text);
     if (!normalized) return;
     const now = Date.now();
     if (normalized === lastCapturedPrompt && now - lastCapturedAt < 1200) {
       return;
     }
-    pendingPromptTimes.push(formatClockTime());
+    pendingPromptTimes.push({ epochMs: now, text: normalized, at: now });
     if (pendingPromptTimes.length > 50) {
       pendingPromptTimes.splice(0, pendingPromptTimes.length - 50);
     }
@@ -279,8 +341,68 @@
   }
 
   /**
-   * 从原始文本解析注入的时间戳；有则返回日期(YYYY-MM-DD)、HH:mm 与剥离后的正文。
-   * 无匹配则视为历史或其它数据，不使用 new Date() 伪造时间。
+   * 从用户消息节点向上查找所属轮次 ID（div.conversation-container[id] 与 hNvQHb 的 r_<turnId> 1:1 对应）。
+   */
+  function getTurnIdForNode(el) {
+    if (!el) return "";
+    if (typeof el.closest === "function") {
+      const container = el.closest(".conversation-container[id], [data-turn-id]");
+      if (container) {
+        const raw =
+          (typeof container.getAttribute === "function" && container.getAttribute("data-turn-id")) ||
+          container.id ||
+          "";
+        const norm = normalizeTurnId(raw);
+        if (norm) return norm;
+      }
+    }
+    let cur = el;
+    for (let depth = 0; cur && depth < 6; depth++, cur = cur.parentElement) {
+      const rawId =
+        (typeof cur.getAttribute === "function" && cur.getAttribute("id")) || cur.id || "";
+      if (/^(?:r_)?[0-9a-f]{12,32}$/i.test(rawId)) {
+        return normalizeTurnId(rawId);
+      }
+    }
+    return "";
+  }
+
+  /**
+   * 判断 URL 变化是否仅为「空新对话发送首条后，Gemini 自动 pushState 到具体会话 ID」
+   * （如 /app -> /app/<convId> 或 /gem/<gemId> -> /gem/<gemId>/<convId>）。
+   * 此类交接不应清空刚刚记录的首条发送时间与节点缓存。
+   */
+  function extractPathname(href) {
+    if (typeof href !== "string" || !href) return "";
+    if (typeof URL === "function") {
+      try {
+        return new URL(href).pathname;
+      } catch (_) {}
+    }
+    return href.replace(/^[a-z]+:\/\/[^/]+/i, "").split(/[?#]/)[0] || "";
+  }
+
+  function isNewChatHandoff(prevHref, nextHref) {
+    if (!prevHref || !nextHref) return false;
+    try {
+      const prevPath = extractPathname(prevHref).replace(/\/+$/, "");
+      const nextPath = extractPathname(nextHref).replace(/\/+$/, "");
+      if (!prevPath || prevPath === nextPath) return false;
+      if (/^(\/u\/\d+)?\/app$/.test(prevPath) && nextPath.startsWith(prevPath + "/")) {
+        return true;
+      }
+      if (/^(\/u\/\d+)?\/gem\/[^/]+$/.test(prevPath) && nextPath.startsWith(prevPath + "/")) {
+        return true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /**
+   * 从原始文本解析旧版历史曾注入的时间戳（向下兼容旧对话）；
+   * 无匹配则不伪造时间。
    */
   function parseLeadingSystemTime(raw) {
     const s = String(raw || "");
@@ -290,43 +412,55 @@
         hadStamp: false,
         ymd: null,
         hhmm: null,
+        hhmmss: null,
         stripped: s.replace(/\s+/g, " ").trim(),
       };
     }
-    // 从匹配到的前缀段里提取日期与时刻。日期段 YYYY-MM-DD 无冒号，时区 +08:00 在时刻之后，
-    // 故首个「时:分」即为发送时刻、首个「年-月-日」即为发送日期。
     const dateMatch = m[0].match(/(\d{4})-(\d{2})-(\d{2})/);
     const ymd = dateMatch ? dateMatch[0] : null;
-    const timeMatch = m[0].match(/(\d{1,2}):(\d{2})/);
+    const timeMatch = m[0].match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
     const hhmm = timeMatch ? `${timeMatch[1].padStart(2, "0")}:${timeMatch[2]}` : null;
-    // 去掉文本中所有 [System Time: ...] 段（不限位置），其余即为正文。
+    const hhmmss =
+      timeMatch && timeMatch[3] ? `${hhmm}:${timeMatch[3]}` : null;
     const rest = s.replace(SYSTEM_TIME_FIND_GLOBAL_RE, " ");
     return {
       hadStamp: true,
       ymd,
       hhmm,
+      hhmmss,
       stripped: rest.replace(/\s+/g, " ").trim(),
     };
   }
 
   /**
    * 2 层时间显示（导航器而非社交流）：
-   *  - 今天 → HH:mm（保留钟点定位当天）
-   *  - 今年更早 → MM-DD（看日期足够）
-   *  - 跨年 → YYYY-MM-DD（兜底不歧义）
-   * 无日期（pending：刚发送）天然属于今天，直接返回 HH:mm。
+   *  - 今天 → HH:mm（或秒级精度下的 HH:mm:ss）
+   *  - 今年更早 → MM-DD
+   *  - 跨年 → YYYY-MM-DD
    */
-  function formatTierTime(ymd, hhmm) {
+  function formatTierTime(ymd, hhmm, hhmmss, precision) {
     if (!hhmm) return null;
-    if (!ymd) return hhmm;
+    const clock = precision === "second" && hhmmss ? hhmmss : hhmm;
+    if (!ymd) return clock;
     const now = new Date();
     const pad = (n) => String(n).padStart(2, "0");
     const todayYear = now.getFullYear();
     const todayYmd = `${todayYear}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-    if (ymd === todayYmd) return hhmm;
+    if (ymd === todayYmd) return clock;
     const parts = ymd.split("-");
     if (Number(parts[0]) === todayYear) return `${parts[1]}-${parts[2]}`;
     return ymd;
+  }
+
+  function formatEpochTierTime(epochMs, precision) {
+    if (!Number.isFinite(epochMs) || epochMs <= 0) return null;
+    const d = new Date(epochMs);
+    if (Number.isNaN(d.getTime())) return null;
+    const pad = (n) => String(n).padStart(2, "0");
+    const ymd = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const hhmm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const hhmmss = `${hhmm}:${pad(d.getSeconds())}`;
+    return formatTierTime(ymd, hhmm, hhmmss, precision);
   }
 
   function getRawMessageText(el) {
@@ -363,24 +497,44 @@
    * 关键修正：刻意「不」做行首锚定守卫。刷新后的历史气泡聚合 innerText 开头常带换行 / 前置内容，
    * 旧的 `^\s*\[System Time:` 守卫会匹配失败而整体提前返回 —— 这正是「<p> 没被隐藏、TOC 时间也丢」的真因。
    *
-   * 现在直接「全子树扫描」：命中「整段仅为前缀」的块级元素就用内联 display:none 隐藏
-   * （改样式而非文本，Angular 重渲染文本时不接管我们的 inline style，能扛住反复水合）。
-   * 只有当前缀与正文同处一个元素（<br> 软换行）时，才退回删除前缀文本节点。
+   * 策略 A1 优先隐藏「整段仅为前缀」的块级行元素（如 Luminous DOM 中的
+   * `<p class="query-text-line"><span class="ng-star-inserted">[System Time: ...]</span></p>`）：
+   * 仅在子元素本身也是块级容器时才跳过外层，避免因为内层包了 `<span>` 而放过 `<p>` 留下空行。
+   * 策略 A2 兜底隐藏无块级行包裹时的最内层 `div / span / code`。
+   * 只有当前缀与正文同处一个元素（<br> 软换行）时，才退回策略 B 删除前缀文本节点。
    */
+  const BLOCK_LINE_TAGS = new Set(["P", "DIV", "LI", "PRE", "BLOCKQUOTE"]);
+
+  function hasMatchingChild(el, blockOnly) {
+    if (!el || !el.children) return false;
+    return Array.prototype.some.call(el.children, (c) => {
+      if (blockOnly && !BLOCK_LINE_TAGS.has(String(c.tagName || "").toUpperCase())) {
+        return false;
+      }
+      return SYSTEM_TIME_ONLY_RE.test(c.textContent || "");
+    });
+  }
+
   function stripSystemTimePrefixFromDom(userEl) {
     if (!userEl || !userEl.querySelectorAll) return;
 
-    // 策略 A：隐藏「整段仅为前缀」的块级元素（不依赖聚合文本是否以前缀开头）。
+    // 策略 A1：优先隐藏「整段仅为前缀」的块级行元素（即使内部包了一层 <span> 也隐藏整行 <p>）。
     let hidByElement = false;
-    const candidates = userEl.querySelectorAll("p, div, span, li, pre, code, blockquote");
-    for (const el of candidates) {
+    const blockLines = userEl.querySelectorAll("p, li, pre, blockquote");
+    for (const el of blockLines) {
       if (!SYSTEM_TIME_ONLY_RE.test(el.textContent || "")) continue;
-      // 若它内部还套着更深的「纯前缀」元素，跳过外层、只隐藏最内层那个，减少误伤。
-      if (
-        Array.prototype.some.call(el.children, (c) => SYSTEM_TIME_ONLY_RE.test(c.textContent || ""))
-      ) {
-        continue;
-      }
+      if (hasMatchingChild(el, true)) continue;
+      el.style.setProperty("display", "none", "important");
+      el.setAttribute("data-chrono-sys-hidden", "1");
+      hidByElement = true;
+    }
+    if (hidByElement) return;
+
+    // 策略 A2（兜底）：无 p/li/pre/blockquote 行容器时，隐藏最内层「整段仅为前缀」的 div/span/code。
+    const fallbackCandidates = userEl.querySelectorAll("div, span, code");
+    for (const el of fallbackCandidates) {
+      if (!SYSTEM_TIME_ONLY_RE.test(el.textContent || "")) continue;
+      if (hasMatchingChild(el, false)) continue;
       el.style.setProperty("display", "none", "important");
       el.setAttribute("data-chrono-sys-hidden", "1");
       hidByElement = true;
@@ -594,64 +748,99 @@
   }
 
   /**
-   * 每个对话节点只绑定一次 meta（颜色 + 时间展示），避免 MutationObserver 重复渲染时重复分配。
-   * 无 [System Time: ...] 的历史消息：timeDisplay 为 null，时间气泡隐藏，绝不使用 new Date() 伪造。
+   * 每个对话节点绑定 meta（颜色 + epochMs + 时间展示）。
+   * 优先级：hNvQHb 权威原生时间戳 > 本轮发送 pending / 既有缓存 epochMs > 旧版 [System Time:] 文本解析。
+   * 无任何真实来源时不伪造时间。
    */
-  function ensureNodeMeta(node, index, timeDisplay, cacheKey) {
+  function ensureNodeMeta(node, index, nativeEpochMs, pendingEpochMs, legacyTimeDisplay, turnId, cacheKey) {
     const cached = cacheKey ? tocMetaCache.get(cacheKey) : null;
     let meta = nodeMetaMap.get(node);
     const color = GOOGLE_NODE_COLORS[index % GOOGLE_NODE_COLORS.length];
-    // 时间优先级：本轮解析/pending > 节点既有 meta > 持久缓存（节点被替换时的兜底）。
-    const resolvedTime =
-      timeDisplay ||
-      (meta && meta.timeDisplay) ||
-      (cached && cached.timeDisplay) ||
+    const resolvedEpochMs =
+      nativeEpochMs ||
+      pendingEpochMs ||
+      (meta && meta.epochMs) ||
+      (cached && cached.epochMs) ||
       null;
+    // 若当轮是通过发送动作捕获到的本地时间，且此时 DOM 已挂载了 turnId，顺手写入 nativeTurnTimes，
+    // 这样虚拟滚动卸载节点或切到别的会话再切回来时（未重新请求 hNvQHb）仍能保留该轮时间。
+    if (turnId && resolvedEpochMs && !nativeTurnTimes.has(turnId)) {
+      recordNativeTurnTime(turnId, resolvedEpochMs);
+    }
+    const formattedFromEpoch = resolvedEpochMs
+      ? formatEpochTierTime(resolvedEpochMs, currentSettings.precision)
+      : null;
+    const resolvedTime =
+      formattedFromEpoch ||
+      legacyTimeDisplay ||
+      (meta && !meta.epochMs && meta.timeDisplay) ||
+      (cached && !cached.epochMs && cached.timeDisplay) ||
+      null;
+
     if (!meta) {
-      meta = { timeDisplay: resolvedTime, color };
+      meta = { epochMs: resolvedEpochMs, timeDisplay: resolvedTime, color };
       nodeMetaMap.set(node, meta);
     } else {
-      if (resolvedTime && !meta.timeDisplay) meta.timeDisplay = resolvedTime;
+      if (nativeEpochMs) meta.epochMs = nativeEpochMs;
+      else if (resolvedEpochMs && !meta.epochMs) meta.epochMs = resolvedEpochMs;
+      meta.timeDisplay = resolvedTime;
       meta.color = color;
     }
     if (cacheKey) {
-      if (!cached) {
-        tocMetaCache.set(cacheKey, { timeDisplay: meta.timeDisplay, color });
-        if (tocMetaCache.size > TOC_META_CACHE_MAX) {
-          const oldestKey = tocMetaCache.keys().next().value;
-          tocMetaCache.delete(oldestKey);
-        }
-      } else if (meta.timeDisplay && !cached.timeDisplay) {
-        cached.timeDisplay = meta.timeDisplay;
+      tocMetaCache.set(cacheKey, {
+        epochMs: meta.epochMs,
+        timeDisplay: meta.timeDisplay,
+        color,
+      });
+      if (tocMetaCache.size > TOC_META_CACHE_MAX) {
+        const oldestKey = tocMetaCache.keys().next().value;
+        tocMetaCache.delete(oldestKey);
       }
     }
     return meta;
   }
 
   /**
-   * 仅在「用户消息条数增加」且非首次 bootstrap 时，把 pending 从后往前对齐到无 [System Time:...] 的节点，
-   * 避免初次加载历史记录时误把 pending 安在最后一条历史上。
+   * 把发送瞬间记录的 pending 时间戳对齐到尚未拿到原生时间戳的新消息节点。
+   * 同时支持新对话首条发送后 /app -> /app/<convId> 路由交接时的精确文本匹配，避免初次加载旧历史误绑。
    */
   function assignPendingTimesToRows(rows) {
-    const stack = pendingPromptTimes.slice();
+    const now = Date.now();
+    const fresh = pendingPromptTimes.filter((item) => item && now - item.at <= PENDING_TTL_MS);
     pendingPromptTimes.length = 0;
-    if (!stack.length) return;
+    if (!fresh.length) return;
 
     if (!tocBootstrapped) {
-      while (stack.length) pendingPromptTimes.unshift(stack.pop());
+      // 首屏尚未 bootstrap 时，仅允许对「文本完全一致」的新发消息做精确认领（覆盖 /app -> /app/<id> 首条交接），
+      // 绝不按位置盲绑到刚打开的旧历史最后一条。
+      for (let i = rows.length - 1; i >= 0 && fresh.length > 0; i--) {
+        const row = rows[i];
+        if (row.nativeEpochMs || row.parsed.hadStamp) continue;
+        const normRow = normalizePromptText(row.parsed.stripped);
+        if (!normRow) continue;
+        for (let j = fresh.length - 1; j >= 0; j--) {
+          if (fresh[j].text === normRow) {
+            row.pendingEpochMs = fresh[j].epochMs;
+            fresh.splice(j, 1);
+            break;
+          }
+        }
+      }
+      for (let i = 0; i < fresh.length; i++) pendingPromptTimes.push(fresh[i]);
       return;
     }
 
     const added = Math.max(0, rows.length - prevUserNodeCount);
-    let slots = Math.min(added, stack.length);
+    let slots = Math.min(added, fresh.length);
     for (let i = rows.length - 1; i >= 0 && slots > 0; i--) {
-      if (!rows[i].parsed.hadStamp) {
-        rows[i].pendingHhmm = stack.pop();
+      if (!rows[i].nativeEpochMs && !rows[i].parsed.hadStamp) {
+        const item = fresh.pop();
+        rows[i].pendingEpochMs = item.epochMs;
         slots--;
       }
     }
-    while (stack.length) {
-      pendingPromptTimes.unshift(stack.pop());
+    for (let i = 0; i < fresh.length; i++) {
+      pendingPromptTimes.push(fresh[i]);
     }
   }
 
@@ -1202,15 +1391,18 @@
     if (routeMode !== "nav-only") root.classList.remove(YIELD_NATIVE_CLASS);
     syncSidebarRightOffset(root);
     if (lastConversationUrl !== location.href) {
+      const handoff = isNewChatHandoff(lastConversationUrl, location.href);
       lastConversationUrl = location.href;
       lastTocSignature = "";
-      renderedMessageNodes = [];
-      tocMetaCache.clear();
-      pendingPromptTimes.length = 0;
-      prevUserNodeCount = 0;
-      tocBootstrapped = false;
-      navTargetLi = null;
-      lastActiveLi = null;
+      if (!handoff) {
+        renderedMessageNodes = [];
+        tocMetaCache.clear();
+        pendingPromptTimes.length = 0;
+        prevUserNodeCount = 0;
+        tocBootstrapped = false;
+        navTargetLi = null;
+        lastActiveLi = null;
+      }
       if (routeMode === "full") maybeShowFirstRunNotice();
     }
     if (routeMode === "hidden") {
@@ -1226,14 +1418,22 @@
       return false;
     }
     const nodes = findUserMessageNodes();
-    // 关键顺序：必须「先读含前缀的原文解析时间，再剥离 DOM」。
-    // 否则剥离后 DOM 里的 [System Time: ...] 已消失，刷新历史时（无 pending / 无缓存）时间就会丢成空。
+    // 关键顺序：先读原文与轮次原生时间戳，再剥离旧版历史可能残留的 [System Time: ...] DOM。
     // 单节点 try/catch 隔离：某个异常卡片抛错时跳过该节点，避免拖垮整条时间线。
     const rows = [];
     for (const node of nodes) {
       try {
         const raw = getRawMessageText(node);
-        rows.push({ node, raw, parsed: parseLeadingSystemTime(raw), pendingHhmm: null });
+        const turnId = getTurnIdForNode(node);
+        const nativeEpochMs = turnId ? nativeTurnTimes.get(turnId) || null : null;
+        rows.push({
+          node,
+          raw,
+          turnId,
+          nativeEpochMs,
+          parsed: parseLeadingSystemTime(raw),
+          pendingEpochMs: null,
+        });
       } catch (_) {}
     }
     for (let i = 0; i < rows.length; i++) {
@@ -1243,8 +1443,13 @@
     }
     const validNodes = rows.map((row) => row.node);
     const signature =
-      `${rows.length}:` +
-      rows.map((row, index) => `${index}:${row.parsed.stripped}`).join("|");
+      `${currentSettings.precision}:${rows.length}:` +
+      rows
+        .map(
+          (row, index) =>
+            `${index}:${row.turnId}:${row.nativeEpochMs || ""}:${row.parsed.stripped}`
+        )
+        .join("|");
     if (signature === lastTocSignature && validNodes.length === renderedMessageNodes.length &&
         validNodes.every((node, index) => node === renderedMessageNodes[index])) return false;
     lastTocSignature = signature;
@@ -1272,13 +1477,21 @@
 
     rows.forEach((row, index) => {
       try {
-        const { node, parsed, pendingHhmm } = row;
+        const { node, turnId, nativeEpochMs, parsed, pendingEpochMs } = row;
         const fullText = parsed.stripped;
-        const timeDisplay = parsed.hadStamp
-          ? formatTierTime(parsed.ymd, parsed.hhmm)
-          : pendingHhmm || null;
+        const legacyTimeDisplay = parsed.hadStamp
+          ? formatTierTime(parsed.ymd, parsed.hhmm, parsed.hhmmss, currentSettings.precision)
+          : null;
         const cacheKey = `${index}\u0000${fullText}`;
-        const meta = ensureNodeMeta(node, index, timeDisplay, cacheKey);
+        const meta = ensureNodeMeta(
+          node,
+          index,
+          nativeEpochMs,
+          pendingEpochMs,
+          legacyTimeDisplay,
+          turnId,
+          cacheKey
+        );
         const li = document.createElement("li");
         li.className = "chrono-nav-toc-item toc-item";
         li.dataset.chronoNodeKey = String(index);
@@ -1483,17 +1696,23 @@
   function boot() {
     // 构建标记：刷新 Gemini 后控制台若能看到该行，说明已加载到最新 content script（用于排查"扩展没真正重载"）。
     try {
-      console.info("[ChronoNav] content v1.1.0 loaded");
+      console.info("[ChronoNav] content v1.1.1 loaded");
     } catch (_) {}
     bindInputSync();
     bindNativeEdgeYield();
     startTocObserver();
     startThemeWatcher();
+    const prevPrecision = currentSettings.precision;
     loadSettings(() => {
       sendSettingsToInject();
       updateInjectStatusUI();
+      if (currentSettings.precision !== prevPrecision) {
+        lastTocSignature = "";
+        scheduleToc();
+      }
       maybeShowFirstRunNotice();
     });
+    requestTurnTimesReplay();
   }
 
   if (document.readyState === "loading") {

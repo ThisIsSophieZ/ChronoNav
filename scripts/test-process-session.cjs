@@ -5,186 +5,233 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'inject.js'), 'utf8');
-const endpoint = 'https://geminiweb-pa.clients6.google.com/v1/processSession';
 
-function varint(value) {
-  const bytes = [];
-  do {
-    let byte = value % 128;
-    value = Math.floor(value / 128);
-    if (value) byte |= 128;
-    bytes.push(byte);
-  } while (value);
-  return Buffer.from(bytes);
+function buildHnvResponse(turns) {
+  const inner = JSON.stringify([turns]);
+  const frame = JSON.stringify([['wrb.fr', 'hNvQHb', inner, null, null, null, 'generic']]);
+  return ")]}'\n\n" + frame.length + '\n' + frame + '\n25\n[["di",120]]\n';
 }
 
-function envelope(prompt) {
-  const text = Buffer.from(prompt, 'utf8');
-  const inner = Buffer.concat([Buffer.from([10]), varint(text.length), text]);
-  const outer = Buffer.concat([Buffer.from([8, 1, 74]), varint(inner.length), inner]);
-  return Buffer.concat([Buffer.from([18]), varint(outer.length), outer]);
+function makeTurn(convId, turnId, prompt, reply, sec, nanos) {
+  return [
+    ['c_' + convId, 'r_' + turnId],
+    ['c_' + convId, 'r_parent', 'rc_parent'],
+    [[prompt, null, null, null, [[]]], 2, null, 1, '56fdd199312815e2', null, null, null, false, null, []],
+    [[['rc_1', [reply]]], null, null, 'rc_1'],
+    [sec, nanos],
+    null, null, null, null, null, null, null, null, null, null,
+    '6C59BCE5-927E-4CAF-BA5C-B4E8779F8C91',
+  ];
 }
 
-function body(prompt) {
-  return 'count=1&ofs=7&req0___data__=' + encodeURIComponent(envelope(prompt).toString('base64'));
-}
+function createHarness({ scripts = [], fetchResponder = null } = {}) {
+  const winListeners = new Map();
+  const emittedTurns = [];
 
-function harness(href = 'https://gemini.google.com/app') {
-  const handlers = new Map();
-  const window = {
-    addEventListener(name, fn) { handlers.set(name, fn); },
-    dispatchEvent(event) { handlers.get(event.type)?.(event); },
-    fetch() {},
-  };
   class CustomEvent {
-    constructor(type, options = {}) { this.type = type; this.detail = options.detail; }
+    constructor(type, options = {}) {
+      this.type = type;
+      this.detail = options.detail;
+    }
   }
-  class XHR {
-    open(method, url) { this.method = method; this.url = url; }
-    setRequestHeader(name, value) { this.header = [name, value]; }
-    send(value) { this.body = value; }
-  }
-  vm.runInNewContext(source, {
-    window, XMLHttpRequest: XHR, CustomEvent, URL, URLSearchParams,
-    TextEncoder, TextDecoder, Uint8Array,
-    atob: value => Buffer.from(value, 'base64').toString('binary'),
-    btoa: value => Buffer.from(value, 'binary').toString('base64'),
-    location: { href, pathname: new URL(href).pathname },
-  });
-  return {
-    send(prompt, payload = body(prompt), url = endpoint) {
-      const xhr = new XHR();
-      xhr.open('POST', url);
-      xhr.setRequestHeader('content-type', 'application/x-www-form-urlencoded');
-      xhr.send(payload);
-      return xhr.body;
+
+  const window = {
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, []);
+      winListeners.get(type).push(fn);
     },
-    enable() { window.dispatchEvent(new CustomEvent('chrono-nav-settings', { detail: { enabled: true } })); },
-    sync(prompt, sending = false) {
-      window.dispatchEvent(new CustomEvent('chrono-nav-prompt-sync', { detail: { text: prompt, sending } }));
+    dispatchEvent(event) {
+      if (event.type === 'chrono-nav-turn-times' && event.detail?.turns) {
+        emittedTurns.push(...event.detail.turns);
+      }
+      for (const fn of winListeners.get(event.type) || []) fn(event);
+    },
+    fetch(input, init) {
+      window.lastFetchArgs = [input, init];
+      if (fetchResponder) return fetchResponder(input, init);
+      return Promise.resolve({ clone: () => ({ text: () => Promise.resolve('') }) });
     },
   };
-}
 
-test('current plain-text processSession request gains a persistent prefix', () => {
-  const h = harness();
-  const prompt = 'CN-NET-TRACE-20261028-02 Reply OK.';
-  // Header observed in the live Chrome request for this exact 34-byte prompt.
-  assert.equal(envelope(prompt).subarray(0, 8).toString('hex'), '122808014a240a22');
-  h.enable();
-  h.sync(prompt);
-  const result = h.send(prompt);
-  const encoded = new URLSearchParams(result).get('req0___data__');
-  const decoded = Buffer.from(encoded, 'base64').toString('utf8');
-  assert.match(decoded, /\[System Time: \d{4}-\d{2}-\d{2} \d{2}:\d{2} [+-]\d{2}:\d{2}\]\nCN-NET-TRACE-20261028-02 Reply OK\./);
-  assert.equal(new URLSearchParams(result).get('count'), '1');
-  assert.equal(new URLSearchParams(result).get('ofs'), '7');
-  assert.equal(Buffer.from(encoded, 'base64')[0], 18);
-});
-
-test('UTF-8 prompts crossing protobuf varint length boundaries remain intact', () => {
-  const h = harness();
-  const prompt = '你好 Gemini '.repeat(30);
-  h.enable();
-  h.sync(prompt);
-  const result = h.send(prompt);
-  const decoded = Buffer.from(new URLSearchParams(result).get('req0___data__'), 'base64').toString('utf8');
-  assert.match(decoded, /\[System Time:/);
-  assert.ok(decoded.endsWith(prompt));
-});
-
-test('optional protobuf fields survive a matched prompt rewrite', () => {
-  const h = harness();
-  const prompt = 'CN-ENTER-REV-03 Please reply OK.';
-  const text = Buffer.from(prompt, 'utf8');
-  const inner = Buffer.concat([Buffer.from([16, 7, 10]), varint(text.length), text]);
-  const outer = Buffer.concat([Buffer.from([26, 1, 109, 8, 1, 74]), varint(inner.length), inner]);
-  const packed = Buffer.concat([Buffer.from([8, 4, 18]), varint(outer.length), outer, Buffer.from([40, 9])]);
-  const original = 'count=1&req0___data__=' + encodeURIComponent(packed.toString('base64'));
-  h.enable();
-  h.sync(prompt, true);
-  h.sync('');
-  const result = h.send(prompt, original);
-  const decoded = Buffer.from(new URLSearchParams(result).get('req0___data__'), 'base64');
-  assert.match(decoded.toString('utf8'), /\[System Time: [^\]]+\]\nCN-ENTER-REV-03 Please reply OK\./);
-  assert.deepEqual([...decoded.subarray(0, 3)], [8, 4, 18]);
-  assert.deepEqual([...decoded.subarray(-2)], [40, 9]);
-  assert.ok(decoded.includes(Buffer.from([26, 1, 109, 8, 1, 74])));
-  assert.ok(decoded.includes(Buffer.from([16, 7, 10])));
-});
-
-test('new-chat batch rewrites only the matching req1 prompt', () => {
-  const h = harness();
-  const prompt = 'CN-NEW-DIAG-01 Reply OK.';
-  const metadata = Buffer.from([10, 1, 65]).toString('base64');
-  const original = 'count=2&ofs=7&req0___data__=' + encodeURIComponent(metadata) +
-    '&req1___data__=' + encodeURIComponent(envelope(prompt).toString('base64'));
-  h.enable();
-  h.sync(prompt, true);
-  h.sync('');
-  const result = h.send(prompt, original);
-  const parts = new URLSearchParams(result);
-  assert.equal(parts.get('count'), '2');
-  assert.equal(parts.get('req0___data__'), metadata);
-  assert.match(Buffer.from(parts.get('req1___data__'), 'base64').toString('utf8'), /\[System Time: [^\]]+\]\nCN-NEW-DIAG-01 Reply OK\./);
-});
-
-test('ambiguous duplicate prompt fields remain unchanged', () => {
-  const h = harness();
-  const prompt = 'same prompt';
-  const encoded = encodeURIComponent(envelope(prompt).toString('base64'));
-  const original = 'count=2&req0___data__=' + encoded + '&req1___data__=' + encoded;
-  h.enable();
-  h.sync(prompt);
-  assert.equal(h.send(prompt, original), original);
-});
-
-test('Enter send survives the editor clearing before the XHR starts', () => {
-  const h = harness();
-  const prompt = 'CN-SMOKE-MANUAL-04';
-  h.enable();
-  h.sync(prompt, true);
-  h.sync(''); // Gemini clears the editor and a keyup/input event follows.
-  const result = h.send(prompt);
-  const decoded = Buffer.from(new URLSearchParams(result).get('req0___data__'), 'base64').toString('utf8');
-  assert.match(decoded, /\[System Time:/);
-  assert.ok(decoded.endsWith(prompt));
-});
-
-test('disabled, mismatched, malformed, or unrelated requests stay byte-identical', () => {
-  const prompt = '你好 Gemini';
-  const original = body(prompt);
-  const h = harness();
-  h.sync(prompt);
-  assert.equal(h.send(prompt), original);
-  h.enable();
-  assert.equal(h.send(prompt, original, 'https://other.google.com/v1/processSession'), original);
-  h.sync('a different prompt');
-  assert.equal(h.send(prompt), original);
-  h.sync(prompt);
-  assert.equal(h.send(prompt, 'count=1&req0___data__=invalid%'), 'count=1&req0___data__=invalid%');
-});
-
-test('time injection is skipped on /agent and non-chat routes, and allowed on /gem/<id>', () => {
-  const prompt = 'Generate a sunset cat';
-  const original = body(prompt);
-
-  for (const url of [
-    'https://gemini.google.com/agent',
-    'https://gemini.google.com/images',
-    'https://gemini.google.com/students',
-    'https://gemini.google.com/gems',
-  ]) {
-    const h = harness(url);
-    h.enable();
-    h.sync(prompt, true);
-    assert.equal(h.send(prompt, original), original, `expected unchanged body on ${url}`);
+  class XHR {
+    constructor() {
+      this._listeners = new Map();
+      this.responseType = '';
+      this.responseText = '';
+    }
+    addEventListener(type, fn) {
+      if (!this._listeners.has(type)) this._listeners.set(type, []);
+      this._listeners.get(type).push(fn);
+    }
+    open(method, url) {
+      this.method = method;
+      this.url = url;
+    }
+    setRequestHeader(name, value) {
+      this.header = [name, value];
+    }
+    send(body) {
+      this.sentBody = body;
+      if (this._mockResponseText != null) {
+        this.responseText = this._mockResponseText;
+        for (const fn of this._listeners.get('load') || []) fn.call(this);
+      }
+    }
   }
 
-  const gem = harness('https://gemini.google.com/gem/custom-gem-1');
-  gem.enable();
-  gem.sync(prompt, true);
-  const gemResult = gem.send(prompt, original);
-  const decoded = Buffer.from(new URLSearchParams(gemResult).get('req0___data__'), 'base64').toString('utf8');
-  assert.match(decoded, /\[System Time:/);
+  const document = {
+    readyState: 'complete',
+    scripts: scripts.map((textContent) => ({ textContent })),
+    addEventListener() {},
+  };
+
+  vm.runInNewContext(source, {
+    window,
+    document,
+    XMLHttpRequest: XHR,
+    CustomEvent,
+    URL,
+    URLSearchParams,
+    Promise,
+    WeakSet,
+    Map,
+  });
+
+  return { window, XHR, CustomEvent, emittedTurns };
+}
+
+test('outgoing processSession and batchexecute requests remain 100% byte-identical (never injected)', async () => {
+  let receivedFetchBody = null;
+  const h = createHarness({
+    fetchResponder: (_input, init) => {
+      receivedFetchBody = init?.body;
+      return Promise.resolve({
+        clone: () => ({ text: () => Promise.resolve('') }),
+      });
+    },
+  });
+
+  h.window.dispatchEvent(new h.CustomEvent('chrono-nav-settings', { detail: { enabled: true, precision: 'second' } }));
+  h.window.dispatchEvent(new h.CustomEvent('chrono-nav-prompt-sync', { detail: { text: 'Hello Gemini', sending: true } }));
+
+  const xhr1 = new h.XHR();
+  const rawProcessBody = 'count=1&ofs=7&req0___data__=RAW_PROTOBUF_BYTES';
+  xhr1.open('POST', 'https://geminiweb-pa.clients6.google.com/v1/processSession');
+  xhr1.setRequestHeader('content-type', 'application/x-www-form-urlencoded');
+  xhr1.send(rawProcessBody);
+  assert.equal(xhr1.sentBody, rawProcessBody);
+
+  const xhr2 = new h.XHR();
+  const rawBatchBody = 'f.req=%5B%5B%22Hello%20Gemini%22%5D%5D&at=CSRF_TOKEN';
+  xhr2.open('POST', 'https://gemini.google.com/_/BardChatUi/data/batchexecute?rpcids=StreamGenerate');
+  xhr2.setRequestHeader('content-type', 'application/x-www-form-urlencoded');
+  xhr2.send(rawBatchBody);
+  assert.equal(xhr2.sentBody, rawBatchBody);
+
+  await h.window.fetch('https://gemini.google.com/_/BardChatUi/data/batchexecute', {
+    method: 'POST',
+    body: rawBatchBody,
+  });
+  assert.equal(receivedFetchBody, rawBatchBody);
+});
+
+test('parses native [seconds, nanos] turn timestamps from XHR hNvQHb batchexecute response', () => {
+  const h = createHarness();
+  const xhr = new h.XHR();
+  xhr._mockResponseText = buildHnvResponse([
+    makeTurn('5a6dd0c24905a402', 'd03dcb677602a99a', '压测4', '4', 1798466063, 957147000),
+    makeTurn('5a6dd0c24905a402', 'fdd549fca8fdb8b3', '压测3', '3', 1798466050, 218961000),
+  ]);
+  xhr.open('POST', '/_/BardChatUi/data/batchexecute?rpcids=hNvQHb&source-path=%2Fapp%2F5a6dd0c24905a402');
+  xhr.send('f.req=...');
+
+  assert.equal(h.emittedTurns.length, 2);
+  assert.deepEqual({ ...h.emittedTurns[0] }, {
+    turnId: 'd03dcb677602a99a',
+    convId: '5a6dd0c24905a402',
+    epochMs: 1798466063957,
+  });
+  assert.deepEqual({ ...h.emittedTurns[1] }, {
+    turnId: 'fdd549fca8fdb8b3',
+    convId: '5a6dd0c24905a402',
+    epochMs: 1798466050219,
+  });
+});
+
+test('parses hNvQHb via fetch clone() without consuming the caller response body', async () => {
+  const rawResponse = buildHnvResponse([
+    makeTurn('conv99', 'be3633d36a9c0cdc', 'Prompt via fetch', 'Reply', 1798465500, 100000000),
+  ]);
+  let mainConsumed = false;
+  const h = createHarness({
+    fetchResponder: () =>
+      Promise.resolve({
+        text() {
+          assert.equal(mainConsumed, false);
+          mainConsumed = true;
+          return Promise.resolve(rawResponse);
+        },
+        clone() {
+          return {
+            text: () => Promise.resolve(rawResponse),
+          };
+        },
+      }),
+  });
+
+  const res = await h.window.fetch('https://gemini.google.com/_/BardChatUi/data/batchexecute?rpcids=hNvQHb');
+  const callerText = await res.text();
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(callerText, rawResponse);
+  assert.equal(h.emittedTurns.length, 1);
+  assert.equal(h.emittedTurns[0].turnId, 'be3633d36a9c0cdc');
+  assert.equal(h.emittedTurns[0].epochMs, 1798465500100);
+});
+
+test('supports shifted timestamp index, SSR AF_initDataCallback scripts, replay event, and malformed payloads', () => {
+  // Shifted timestamp index (e.g. turn[5] instead of turn[4]) inside SSR AF_initDataCallback
+  const shiftedTurn = [
+    ['c_ssr1', 'r_aa11bb22cc33dd44'],
+    ['c_ssr1', 'r_prev', 'rc_prev'],
+    [['SSR prompt', null]],
+    [[['rc_ssr', ['SSR reply']]]],
+    null,
+    [1798465200, 500000000],
+  ];
+  const ssrScript = `AF_initDataCallback({key: 'ds:1', hash: '2', data:${JSON.stringify([[shiftedTurn]])}, sideChannel: {}});`;
+  const h = createHarness({ scripts: [ssrScript] });
+
+  assert.equal(h.emittedTurns.length, 1);
+  assert.equal(h.emittedTurns[0].turnId, 'aa11bb22cc33dd44');
+  assert.equal(h.emittedTurns[0].epochMs, 1798465200500);
+
+  // Replay event re-emits cached turns for late content-script listeners
+  h.emittedTurns.length = 0;
+  h.window.dispatchEvent(new h.CustomEvent('chrono-nav-request-turn-times'));
+  assert.equal(h.emittedTurns.length, 1);
+  assert.equal(h.emittedTurns[0].turnId, 'aa11bb22cc33dd44');
+
+  // Unrelated RPCs (MaZiqc), malformed JSON, and binary responseType never throw or emit
+  h.emittedTurns.length = 0;
+  const xhrOther = new h.XHR();
+  xhrOther._mockResponseText = ')]}\'\n\n40\n[["wrb.fr","MaZiqc","[[1,2,3]]"]]\n';
+  xhrOther.open('POST', '/_/BardChatUi/data/batchexecute?rpcids=MaZiqc');
+  xhrOther.send('f.req=...');
+
+  const xhrMalformed = new h.XHR();
+  xhrMalformed._mockResponseText = ')]}\'\n\n[["wrb.fr","hNvQHb","{broken json"]]\n';
+  xhrMalformed.open('POST', '/_/BardChatUi/data/batchexecute?rpcids=hNvQHb');
+  xhrMalformed.send('f.req=...');
+
+  const xhrBlob = new h.XHR();
+  xhrBlob.responseType = 'arraybuffer';
+  Object.defineProperty(xhrBlob, 'responseText', {
+    get() { throw new Error('InvalidStateError: responseType is arraybuffer'); },
+  });
+  xhrBlob._mockResponseText = null;
+  xhrBlob.open('POST', '/_/BardChatUi/data/batchexecute?rpcids=hNvQHb');
+  xhrBlob.send('f.req=...');
+
+  assert.equal(h.emittedTurns.length, 0);
 });

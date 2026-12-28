@@ -1,6 +1,6 @@
 {
   "appDesc": {
-    "message": "Navigate long Gemini chats with an interactive timeline. Optionally add your local time to prompts (off by default).",
+    "message": "Navigate long Gemini chats with an interactive timeline and native timestamps.",
     "description": "Extension description shown in the Chrome Web Store and the extensions page."
   },
   "sidebarLabel": {
@@ -47,39 +47,39 @@
     }
   },
   "injectionOn": {
-    "message": "Time context: On",
-    "description": "Sidebar time-context status control label when enabled."
+    "message": "Timestamps: On",
+    "description": "Sidebar timestamp status control label when enabled."
   },
   "injectionOff": {
-    "message": "Time context: Off",
-    "description": "Sidebar time-context status control label when disabled."
+    "message": "Timestamps: Off",
+    "description": "Sidebar timestamp status control label when disabled."
   },
   "injectionOnHint": {
-    "message": "On: your local time is sent to Google with each request. Click to turn off.",
-    "description": "Tooltip when time context is enabled."
+    "message": "On: showing message timestamps on the timeline. Click to turn off.",
+    "description": "Tooltip when timestamps are enabled."
   },
   "injectionOffHint": {
-    "message": "Off: your Gemini requests are not modified. Click to turn on.",
-    "description": "Tooltip when time context is disabled."
+    "message": "Off: message timestamps are hidden on the timeline. Click to turn on.",
+    "description": "Tooltip when timestamps are disabled."
   },
   "popupTitle": {
     "message": "ChronoNav settings",
     "description": "Popup title."
   },
   "popupEnableLabel": {
-    "message": "Time context",
-    "description": "Title of the time-context toggle in the popup."
+    "message": "Show timestamps",
+    "description": "Title of the timestamp toggle in the popup."
   },
   "popupEnableDesc": {
-    "message": "Adds your local date, time, and UTC offset (e.g. [System Time: 2026-06-18 21:34 +08:00]) to the prompts you send, so Gemini can better understand timing. This is sent to Google with your request. Off by default.",
-    "description": "Description of the time-context toggle in the popup."
+    "message": "Shows each message's local timestamp on the timeline so you can see when messages were sent. Off by default.",
+    "description": "Description of the timestamp toggle in the popup."
   },
   "popupPrecisionLabel": {
     "message": "Time precision",
     "description": "Title of the precision option in the popup."
   },
   "popupPrecisionDesc": {
-    "message": "Minute is gentler on privacy; second helps with log triage.",
+    "message": "Choose minute or second display for today's messages.",
     "description": "Description of the precision option in the popup."
   },
   "popupPrecisionMinute": {
@@ -91,15 +91,15 @@
     "description": "Second-level precision option."
   },
   "popupPrivacyNote": {
-    "message": "Only the time and UTC offset are added — no location, account, or device info, and nothing is sent to any server other than Gemini itself. The extension keeps the prefix hidden in the page UI to reduce visual clutter; the timestamp remains part of the prompt context sent to Gemini.",
+    "message": "Timestamps are read and formatted locally in your browser. ChronoNav never modifies your Gemini prompts or sends data to any external server.",
     "description": "Privacy note at the bottom of the popup."
   },
   "firstRunTitle": {
-    "message": "Let Gemini Know the Time",
+    "message": "Show message timestamps?",
     "description": "First-run notice title."
   },
   "firstRunBody": {
-    "message": "Time Context is off by default. When enabled, ChronoNav adds your current local time to messages you send to Gemini, helping it better understand when things happen. You can turn it off anytime with the clock icon.",
+    "message": "Timestamps are off by default. Turn them on to see each message's local time on the timeline — read locally without modifying your prompts. Toggle anytime with the clock icon.",
     "description": "First-run notice body."
   },
   "firstRunEnable": {

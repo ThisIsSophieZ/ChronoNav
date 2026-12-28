@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## v1.1.1 — 2026-12-28
+
+### Read-only native turn timestamps and Luminous DOM prefix hiding
+
+- **Changed:** Replaced outgoing prompt mutation in `inject.js` (`fetch` / `XMLHttpRequest` / `processSession` request body rewriting) with read-only parsing of Gemini's native `batchexecute` (`hNvQHb`) and SSR `AF_initDataCallback` `[seconds, nanos]` turn timestamps. Outgoing prompts are never modified, keeping the Gemini mobile app and auto-generated chat titles completely clean while allowing the timeline to display accurate local timestamps across historical and newly sent turns when the clock toggle is turned on.
+- **Changed:** Preserved the familiar clock toggle and minute/second precision controls while unifying English and Simplified Chinese UI strings (`_locales/en` and `_locales/zh_CN`) to "Show timestamps" / "显示时间戳".
+- **Fixed:** Updated `stripSystemTimePrefixFromDom` in `content.js` for Gemini's Luminous user-query DOM (`<p class="query-text-line"><span class="ng-star-inserted">...</span></p>`) so legacy `[System Time: ...]` lines hide the entire `<p>` row instead of leaving an empty `<p>` wrapper.
+
 ## v1.1.0 — 2026-12-22
 
 ### Narrow-column auto-hide and softer hover shadows
