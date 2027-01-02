@@ -3,3 +3,11 @@ Thumbs.db
 *.log
 dist/
 .codex-bakinglog/
+
+# Local workspace backups, private marketing assets, and scratch files
+.tmp/
+chrononav-marketing/
+CASE-STUDY.md
+docs/case-study*.md
+docs/qa-plan-*.md
+scripts/optimize_ph_gif.py
